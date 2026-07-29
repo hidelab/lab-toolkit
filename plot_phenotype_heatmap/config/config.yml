@@ -26,14 +26,10 @@ panels:
   - title: "RADCO"
     filter_value: "RADCO"
     sort_by:
-      - RADCO_Endophenotype
-      - RADCO_Cognition_Classification
       - subjid
   - title: "BU"
     filter_value: "BUADRC"
     sort_by:
-      - AD_status
-      - CDR
       - subjid
 
 # Display rows (top → bottom). `column` is the CSV column name.
