@@ -1,0 +1,67 @@
+# Example: one-panel heatmap using the public UCI heart disease dataset.
+# Sample IDs are generated from row numbers because the source has no ID column.
+
+input:
+  phenotype_csv: "input/heart.csv"
+
+output:
+  file: "output/heart_heatmap.png"
+  width: 16
+  height: 5.5
+  dpi: 300
+
+plot:
+  legend_style: continuous
+  missing_style: hatch
+
+# Omitting filter_value includes every row in one panel.
+panels:
+  - title: "Heart disease cohort"
+    sort_by:
+      - target
+      - sex
+      - age
+
+traits:
+  - label: "Heart disease"
+    column: "target"
+    type: categorical
+  - label: "Age"
+    column: "age"
+    type: continuous
+    limits: [29, 77]
+  - label: "Sex"
+    column: "sex"
+    type: categorical
+  - label: "Chest pain type"
+    column: "cp"
+    type: categorical
+  - label: "Cholesterol"
+    column: "chol"
+    type: continuous
+    limits: [126, 564]
+  - label: "Max heart rate"
+    column: "thalach"
+    type: continuous
+    limits: [71, 202]
+
+colors:
+  categorical:
+    "Heart disease":
+      "0": "#377EB8"
+      "1": "#E41A1C"
+    Sex:
+      "0": "#7B68EE"
+      "1": "#E67E22"
+    "Chest pain type":
+      "0": "#4DAF4A"
+      "1": "#377EB8"
+      "2": "#984EA3"
+      "3": "#FF7F00"
+  continuous:
+    Age: ["#FFF7EC", "#FC8D59", "#7F0000"]
+    Cholesterol: ["#F7FCF5", "#74C476", "#00441B"]
+    "Max heart rate": ["#F7FBFF", "#6BAED6", "#08306B"]
+  unknown: "#9E9E9E"
+  hatch: "#9E9E9E"
+  missing: "#FFFFFF"

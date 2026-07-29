@@ -1,0 +1,67 @@
+# Example: two-panel heatmap using sklearn's Wisconsin breast cancer dataset.
+# Sample IDs are generated from row numbers because the source has no ID column.
+
+input:
+  phenotype_csv: "input/breast-cancer.csv"
+  group_column: "diagnosis"
+
+output:
+  file: "output/breast_cancer_heatmap.png"
+  width: 16
+  height: 5.5
+  dpi: 300
+
+plot:
+  legend_style: continuous
+  missing_style: hatch
+
+panels:
+  - title: "Malignant"
+    filter_value: "malignant"
+    sort_by:
+      - mean radius
+      - mean concavity
+  - title: "Benign"
+    filter_value: "benign"
+    sort_by:
+      - mean radius
+      - mean concavity
+
+traits:
+  - label: "Mean radius"
+    column: "mean radius"
+    type: continuous
+    limits: [6.981, 28.11]
+  - label: "Mean texture"
+    column: "mean texture"
+    type: continuous
+    limits: [9.71, 39.28]
+  - label: "Mean perimeter"
+    column: "mean perimeter"
+    type: continuous
+    limits: [43.79, 188.5]
+  - label: "Mean area"
+    column: "mean area"
+    type: continuous
+    limits: [143.5, 2501]
+  - label: "Mean smoothness"
+    column: "mean smoothness"
+    type: continuous
+    limits: [0.05263, 0.1634]
+  - label: "Mean concavity"
+    column: "mean concavity"
+    type: continuous
+    limits: [0, 0.4268]
+
+colors:
+  categorical: {}
+  continuous:
+    "Mean radius": ["#F7FBFF", "#6BAED6", "#08306B"]
+    "Mean texture": ["#FFF7EC", "#FC8D59", "#7F0000"]
+    "Mean perimeter": ["#F7FCF5", "#74C476", "#00441B"]
+    "Mean area": ["#F7F4F9", "#9E9AC8", "#3F007D"]
+    "Mean smoothness": ["#FFF7BC", "#FEC44F", "#D95F0E"]
+    "Mean concavity": ["#FFF5F0", "#FB6A4A", "#99000D"]
+  unknown: "#9E9E9E"
+  hatch: "#9E9E9E"
+  missing: "#FFFFFF"

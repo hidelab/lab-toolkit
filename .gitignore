@@ -1,0 +1,42 @@
+# Internal / non-public lab data (do not publish)
+plot_phenotype_heatmap/input/RADCOBUADRC_phenotype_processed.csv
+plot_phenotype_heatmap/output/phenotype_heatmap.png
+plot_phenotype_heatmap/output/phenotype_heatmap_*.png
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.code-workspace
+
+# R
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rproj
+
+# Python / notebooks (if added later)
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
+.env.*
+
+# Secrets / local overrides
+*.pem
+*.key
+credentials.*
+secrets.*
+
+# Logs and temp
+*.log
+tmp/
+temp/
+*.tmp
