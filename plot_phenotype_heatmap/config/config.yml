@@ -17,20 +17,39 @@ plot:
   legend_style: continuous
   # hatch | white
   missing_style: hatch
-  # Optional sort columns within each panel (left = primary)
-  # Leave empty to keep CSV order
+  # Set false to hide subject IDs in a publication figure.
+  show_sample_ids: true
 
 # Side-by-side panels. Each panel filters rows by group_column == filter_value.
-# All panels share the same trait rows; missing values are hatched/white.
+# `trait_labels` optionally chooses and orders rows separately for each panel.
 panels:
   - title: "RADCO"
     filter_value: "RADCO"
     sort_by:
+      - RADCO_Endophenotype
+      - RADCO_Cognition_Classification
       - subjid
+    trait_labels:
+      - "Res status"
+      - "Cogsup. status"
+      - "HVLT"
+      - "Braak"
+      - "Thal"
+      - "Sex"
+      - "ApoE"
   - title: "BU"
     filter_value: "BUADRC"
     sort_by:
+      - AD_status
+      - CDR
       - subjid
+    trait_labels:
+      - "AD status"
+      - "CDR"
+      - "Braak"
+      - "Thal"
+      - "Sex"
+      - "ApoE"
 
 # Display rows (top → bottom). `column` is the CSV column name.
 # `type`: categorical | continuous
@@ -68,7 +87,7 @@ traits:
     type: categorical
 
 # Optional derived columns (computed before plotting).
-# Currently supports ad_status for AD / non_AD labeling.
+# Currently supports ad_status for AD / Control labeling.
 derived_columns:
   ad_status:
     enabled: true
@@ -76,7 +95,7 @@ derived_columns:
     cohort_column: "cohort"
     apply_to_cohort: "BUADRC"
     ad_label: "AD"
-    non_ad_label: "non_AD"
+    non_ad_label: "Control"
     cdr_column: "CDR"
     neuritic_plaques_column: "Neuritic_plaques"
     braak_column: "Braak"
@@ -84,6 +103,22 @@ derived_columns:
     neuritic_plaques_min: 2
     braak_min: 3
     control_cdr: 0
+
+# Optional generic edits applied after derived columns are created.
+# Uncomment and customize these examples as needed.
+#
+# transformations:
+#   recode:
+#     - column: "RADCO_Endophenotype"
+#       values:
+#         old_wording: "New wording"
+#   exclude_rows:
+#     - column: "RADCO_Endophenotype"
+#       values: ["maybe_impaired"]
+#       # Optional scope:
+#       # where:
+#       #   column: "cohort"
+#       #   values: ["RADCO"]
 
 # ---------------------------------------------------------------------------
 # Colors
@@ -105,13 +140,12 @@ colors:
     "Res status":
       Resilient: "#9B59B6"
       Resistant: "#E91E63"
-      maybe_impaired: "#BDBDBD"
     "Cogsup. status":
       Superager: "#66C2A5"
       Average: "#8DA0CB"
     "AD status":
       AD: "#E41A1C"
-      non_AD: "#377EB8"
+      Control: "#377EB8"
   continuous:
     Braak: ["#F0F0F0", "#969696", "#252525"]
     Thal: ["#F7FBFF", "#6BAED6", "#08306B"]

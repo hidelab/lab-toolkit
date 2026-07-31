@@ -1,0 +1,122 @@
+# Internal comparison example: RADCO and BUADRC in one combined panel.
+# The private input and generated output are excluded from GitHub.
+
+input:
+  phenotype_csv: "input/RADCOBUADRC_phenotype_processed.csv"
+  sample_id_column: "subjid"
+  group_column: "cohort"
+
+output:
+  file: "output/RADCO_BUADRC_combined_heatmap.png"
+  width: 14
+  height: 6.5
+  dpi: 300
+
+plot:
+  legend_style: continuous
+  missing_style: hatch
+  show_sample_ids: true
+
+# No filter_value means that both cohorts are drawn in one panel.
+panels:
+  - title: "RADCO and BUADRC"
+    sort_by:
+      - cohort
+      - RADCO_Endophenotype
+      - AD_status
+      - subjid
+    trait_labels:
+      - "Res status"
+      - "Cogsup. status"
+      - "AD status"
+      - "HVLT"
+      - "CDR"
+      - "Braak"
+      - "Thal"
+      - "Sex"
+      - "ApoE"
+
+traits:
+  - label: "Sex"
+    column: "Sex"
+    type: categorical
+  - label: "ApoE"
+    column: "APOE"
+    type: categorical
+  - label: "Braak"
+    column: "Braak"
+    type: continuous
+    limits: [0, 6]
+  - label: "Thal"
+    column: "Thal"
+    type: continuous
+    limits: [0, 5]
+  - label: "HVLT"
+    column: "HVLT_Delayed_Score"
+    type: continuous
+    limits: [0, 10]
+  - label: "Res status"
+    column: "RADCO_Endophenotype"
+    type: categorical
+  - label: "Cogsup. status"
+    column: "RADCO_Cognition_Classification"
+    type: categorical
+  - label: "CDR"
+    column: "CDR"
+    type: continuous
+    limits: [0, 3]
+  - label: "AD status"
+    column: "AD_status"
+    type: categorical
+
+derived_columns:
+  ad_status:
+    enabled: true
+    output_column: "AD_status"
+    cohort_column: "cohort"
+    apply_to_cohort: "BUADRC"
+    ad_label: "AD"
+    non_ad_label: "Control"
+    cdr_column: "CDR"
+    neuritic_plaques_column: "Neuritic_plaques"
+    braak_column: "Braak"
+    cdr_min: 2
+    neuritic_plaques_min: 2
+    braak_min: 3
+    control_cdr: 0
+
+# Treat the placeholder as missing while retaining those subjects.
+transformations:
+  recode:
+    - column: "RADCO_Endophenotype"
+      values:
+        maybe_impaired: ""
+
+colors:
+  categorical:
+    Sex:
+      Female: "#7B68EE"
+      Male: "#E67E22"
+    ApoE:
+      "e2/e3": "#A1D99B"
+      "e3/e3": "#41AB5D"
+      "e3/e4": "#238B45"
+      "e2/e4": "#006D2C"
+      "e4/e4": "#00441B"
+    "Res status":
+      Resilient: "#9B59B6"
+      Resistant: "#E91E63"
+    "Cogsup. status":
+      Superager: "#66C2A5"
+      Average: "#8DA0CB"
+    "AD status":
+      AD: "#E41A1C"
+      Control: "#377EB8"
+  continuous:
+    Braak: ["#F0F0F0", "#969696", "#252525"]
+    Thal: ["#F7FBFF", "#6BAED6", "#08306B"]
+    HVLT: ["#FFF7BC", "#FEC44F", "#D95F0E"]
+    CDR: ["#F7F7F7", "#BDBDBD", "#636363"]
+  unknown: "#9E9E9E"
+  hatch: "#9E9E9E"
+  missing: "#FFFFFF"

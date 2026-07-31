@@ -14,7 +14,8 @@ plot_phenotype_heatmap/
 ├── config/
 │   ├── config-heart.yml           # public heart-disease test example
 │   ├── config-breast-cancer.yml   # public breast-cancer test example
-│   └── config.yml                 # local RADCO / BUADRC example (private CSV)
+│   ├── config.yml                 # split RADCO / BUADRC example (private CSV)
+│   └── config-combined.yml        # combined RADCO / BUADRC comparison
 ├── input/
 │   ├── heart.csv                  # public
 │   ├── breast-cancer.csv          # public
@@ -24,7 +25,7 @@ plot_phenotype_heatmap/
 └── output/
     ├── heart_heatmap.png
     ├── breast_cancer_heatmap.png
-    └── phenotype_heatmap*.png     # RADCO outputs; gitignored
+    └── RADCO_BUADRC_*.png         # internal RADCO / BU outputs; gitignored
 ```
 
 ## Requirements
@@ -70,9 +71,19 @@ Rscript scripts/plot_phenotype_heatmap.R \
 |------|--------|---------|-------------|
 | `input/heart.csv` | `config/config-heart.yml` | Yes | UCI Heart Disease (Cleveland-style, 303 samples) |
 | `input/breast-cancer.csv` | `config/config-breast-cancer.yml` | Yes | Wisconsin Breast Cancer (569 samples) |
-| `input/RADCOBUADRC_phenotype_processed.csv` | `config/config.yml` | **No** | Internal lab phenotype table (gitignored) |
+| `input/RADCOBUADRC_phenotype_processed.csv` | `config/config.yml`, `config/config-combined.yml` | **No** | Internal lab phenotype table (gitignored) |
 
-The RADCO / BUADRC CSV and any heatmaps generated from it are **internal / not for public release**. They are listed in the repo `.gitignore` and should not be committed. `config/config.yml` remains as a local multi-panel example that expects that private input.
+The RADCO / BUADRC CSV and any heatmaps generated from it are **internal / not for public release**. They are listed in the repo `.gitignore` and should not be committed. `config/config.yml` draws separate cohort panels with cohort-specific trait rows; `config/config-combined.yml` draws both cohorts in one panel for comparison.
+
+Run the private comparisons locally with:
+
+```bash
+# Separate panels with different trait rows/order
+Rscript scripts/plot_phenotype_heatmap.R --config config/config.yml
+
+# Both cohorts in one panel
+Rscript scripts/plot_phenotype_heatmap.R --config config/config-combined.yml
+```
 
 ### Heart disease (`config-heart.yml`)
 
@@ -112,16 +123,19 @@ table. Point `--config` at any YAML, or copy one and edit it.
 
 ### Panels
 
-Each panel can filter samples by `group_column == filter_value` and sort columns:
+Each panel can filter samples by `group_column == filter_value`, sort samples,
+and select/order its own trait rows:
 
 ```yaml
 panels:
   - title: "RADCO"
     filter_value: "RADCO"
     sort_by: [RADCO_Endophenotype, RADCO_Cognition_Classification, subjid]
+    trait_labels: ["Res status", "Cogsup. status", "HVLT", "Braak", "Thal", "Sex", "ApoE"]
   - title: "BU"
     filter_value: "BUADRC"
     sort_by: [AD_status, CDR, subjid]
+    trait_labels: ["AD status", "CDR", "Braak", "Thal", "Sex", "ApoE"]
 ```
 
 For a single panel over the full table, omit `filter_value` (see `config-heart.yml`):
@@ -132,8 +146,9 @@ panels:
     sort_by: [target, sex, age]
 ```
 
-All panels share the same trait rows. Values missing in one cohort stay as
-hatched / white cells so row labels still line up.
+If `trait_labels` is omitted, that panel uses all globally defined `traits`.
+This allows either aligned rows across panels or cohort-specific rows that
+avoid variables which do not apply to a cohort.
 
 ### Traits
 
@@ -153,10 +168,38 @@ Add, remove, or reorder traits freely. Keep `label` names in sync with the
 
 ### Derived AD status (optional)
 
-For the BUADRC AD vs non-AD example, `derived_columns.ad_status` creates an
+For the BUADRC AD vs Control example, `derived_columns.ad_status` creates an
 `AD_status` column from CDR / neuritic plaques / Braak. Disable with
 `enabled: false` if your CSV already has the label you want. The public test
 configs do not use this section.
+
+### Relabeling and excluding values
+
+Optional transformations run after derived columns. Use `recode` for wording
+changes and `exclude_rows` to remove unwanted groups:
+
+```yaml
+transformations:
+  recode:
+    - column: "AD_status"
+      values:
+        non_AD: "Control"
+  exclude_rows:
+    - column: "RADCO_Endophenotype"
+      values: ["maybe_impaired"]
+      # Optional: apply the exclusion only within selected rows
+      where:
+        column: "cohort"
+        values: ["RADCO"]
+```
+
+To retain subjects but treat a placeholder category as missing, recode it to
+an empty string (see `config-combined.yml`):
+
+```yaml
+values:
+  maybe_impaired: ""
+```
 
 ### Plot options
 
@@ -164,9 +207,11 @@ configs do not use this section.
 plot:
   legend_style: continuous   # discrete | continuous | both
   missing_style: hatch       # hatch | white
+  show_sample_ids: true      # false hides IDs/ticks for a final figure
 ```
 
-CLI flags override these settings.
+`legend_style`, `missing_style`, and the figure size/DPI can also be passed as
+CLI flags, which override the config. `show_sample_ids` is set in the config only.
 
 ## Changing colors
 
@@ -184,7 +229,7 @@ colors:
       Male: "#E67E22"
     "AD status":
       AD: "#E41A1C"
-      non_AD: "#377EB8"
+      Control: "#377EB8"
 ```
 
 Tips:
