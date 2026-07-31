@@ -4,6 +4,10 @@ plot_phenotype_heatmap/output/phenotype_heatmap.png
 plot_phenotype_heatmap/output/phenotype_heatmap_*.png
 plot_phenotype_heatmap/output/RADCO_*.png
 
+# bulk_rna_pipeline: regeneratable results and internal input data
+bulk_rna_pipeline/output/
+bulk_rna_pipeline/input/*.csv
+
 # OS / editor
 .DS_Store
 Thumbs.db
