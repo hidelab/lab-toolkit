@@ -99,6 +99,17 @@ trait_row_map <- function(traits) {
   )
 }
 
+select_panel_traits <- function(traits, trait_labels) {
+  if (is.null(trait_labels) || length(trait_labels) == 0) return(traits)
+  labels <- as.character(unlist(trait_labels, use.names = FALSE))
+  available <- vapply(traits, function(t) t$label, character(1))
+  unknown <- setdiff(labels, available)
+  if (length(unknown) > 0) {
+    stop("Unknown panel trait label(s): ", paste(unknown, collapse = ", "))
+  }
+  traits[match(labels, available)]
+}
+
 build_color_lists <- function(cfg, traits) {
   cat_colors <- cfg$colors$categorical %||% list()
   cont_colors <- cfg$colors$continuous %||% list()
@@ -154,6 +165,46 @@ derive_ad_status <- function(meta, ad_cfg) {
 
   control_idx <- keep & !is.na(cdr) & cdr == (ad_cfg$control_cdr %||% 0)
   meta[[out_col]][control_idx] <- ad_cfg$non_ad_label %||% "non_AD"
+  meta
+}
+
+apply_data_transformations <- function(meta, transform_cfg) {
+  if (is.null(transform_cfg)) return(meta)
+
+  for (rule in transform_cfg$recode %||% list()) {
+    col <- rule$column
+    if (is.null(col) || !col %in% names(meta)) {
+      stop("Recode transformation refers to missing column: ", col %||% "<unspecified>")
+    }
+    mapping <- as_named_character(rule$values)
+    values <- as.character(meta[[col]])
+    matched <- !is.na(values) & values %in% names(mapping)
+    values[matched] <- unname(mapping[values[matched]])
+    meta[[col]] <- values
+  }
+
+  for (rule in transform_cfg$exclude_rows %||% list()) {
+    col <- rule$column
+    if (is.null(col) || !col %in% names(meta)) {
+      stop("Row exclusion refers to missing column: ", col %||% "<unspecified>")
+    }
+    excluded_values <- as.character(unlist(rule$values, use.names = FALSE))
+    remove <- !is.na(meta[[col]]) & as.character(meta[[col]]) %in% excluded_values
+
+    where <- rule$where
+    if (!is.null(where)) {
+      where_col <- where$column
+      if (is.null(where_col) || !where_col %in% names(meta)) {
+        stop("Row exclusion 'where' refers to missing column: ", where_col %||% "<unspecified>")
+      }
+      where_values <- as.character(unlist(where$values, use.names = FALSE))
+      remove <- remove &
+        !is.na(meta[[where_col]]) &
+        as.character(meta[[where_col]]) %in% where_values
+    }
+    meta <- meta[!remove, , drop = FALSE]
+  }
+  rownames(meta) <- NULL
   meta
 }
 
@@ -217,11 +268,19 @@ assign_fill_colors <- function(df, color_lists, numeric_specs, unknown = "#9E9E9
   df
 }
 
-plot_panel <- function(df, title, missing_style = "hatch", hatch_color = "#9E9E9E") {
+plot_panel <- function(
+  df,
+  title,
+  missing_style = "hatch",
+  hatch_color = "#9E9E9E",
+  show_sample_ids = TRUE
+) {
   participant_levels <- levels(df$participant)
   trait_levels <- levels(df$trait)
   df$x_index <- as.numeric(df$participant)
   df$y_index <- as.numeric(df$trait)
+  x_breaks <- if (isTRUE(show_sample_ids)) seq_along(participant_levels) else NULL
+  x_labels <- if (isTRUE(show_sample_ids)) participant_levels else NULL
 
   p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$x_index, y = .data$y_index)) +
     ggplot2::geom_tile(
@@ -232,8 +291,8 @@ plot_panel <- function(df, title, missing_style = "hatch", hatch_color = "#9E9E9
     ) +
     ggplot2::scale_fill_identity(na.value = "white") +
     ggplot2::scale_x_continuous(
-      breaks = seq_along(participant_levels),
-      labels = participant_levels,
+      breaks = x_breaks,
+      labels = x_labels,
       expand = c(0, 0)
     ) +
     ggplot2::scale_y_continuous(
@@ -250,7 +309,16 @@ plot_panel <- function(df, title, missing_style = "hatch", hatch_color = "#9E9E9
     ggplot2::theme_minimal(base_size = 11) +
     ggplot2::theme(
       plot.title = ggplot2::element_text(face = "bold", hjust = 0.5, size = 14),
-      axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5, size = 7),
+      axis.text.x = if (isTRUE(show_sample_ids)) {
+        ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5, size = 7)
+      } else {
+        ggplot2::element_blank()
+      },
+      axis.ticks.x = if (isTRUE(show_sample_ids)) {
+        ggplot2::element_line()
+      } else {
+        ggplot2::element_blank()
+      },
       axis.text.y = ggplot2::element_text(size = 10),
       plot.caption = ggplot2::element_text(
         color = "grey35",
@@ -529,6 +597,8 @@ main <- function() {
   output_path <- resolve_path(opts$output %||% cfg$output$file, root)
   legend_style <- opts$legend_style %||% cfg$plot$legend_style %||% "continuous"
   missing_style <- opts$missing_style %||% cfg$plot$missing_style %||% "hatch"
+  show_sample_ids <- cfg$plot$show_sample_ids
+  if (is.null(show_sample_ids)) show_sample_ids <- TRUE
   width <- opts$width %||% cfg$output$width %||% 14
   height <- opts$height %||% cfg$output$height %||% 6.5
   dpi <- opts$dpi %||% cfg$output$dpi %||% 300
@@ -559,7 +629,8 @@ main <- function() {
   }
 
   meta <- derive_ad_status(meta, cfg$derived_columns$ad_status)
-  row_map <- trait_row_map(traits)
+  meta <- apply_data_transformations(meta, cfg$transformations)
+  if (nrow(meta) == 0) stop("No samples remain after data transformations.")
   color_bundle <- build_color_lists(cfg, traits)
   color_lists <- color_bundle$color_lists
   numeric_specs <- color_bundle$numeric_specs
@@ -590,14 +661,22 @@ main <- function() {
       next
     }
     sub <- sort_panel_meta(sub, panel$sort_by)
+    panel_traits <- select_panel_traits(traits, panel$trait_labels)
+    panel_row_map <- trait_row_map(panel_traits)
     df <- assign_fill_colors(
-      build_long_panel(sub, row_map, sample_id_col, title),
+      build_long_panel(sub, panel_row_map, sample_id_col, title),
       color_lists,
       numeric_specs,
       unknown = unknown
     )
     plot_dfs[[length(plot_dfs) + 1]] <- df
-    panels[[length(panels) + 1]] <- plot_panel(df, title, missing_style, hatch_color)
+    panels[[length(panels) + 1]] <- plot_panel(
+      df,
+      title,
+      missing_style,
+      hatch_color,
+      show_sample_ids
+    )
   }
   if (length(panels) == 0) stop("No panels could be plotted.")
 
