@@ -1,0 +1,2 @@
+# Provides the `smbclient` Python module
+smbprotocol>=1.10.0

@@ -1,0 +1,70 @@
+{
+    "_comment": "RDrive Sync Configuration File - JSON Format",
+    "_instructions": [
+        "This file defines sync jobs between local filesystem and RDrive.",
+        "Copy this file and modify for your specific sync needs.",
+        "Run with: rdrive sync --config config/examples/sync_jobs.json --user USERNAME"
+    ],
+    
+    "settings": {
+        "server": "resfile.bidmc.harvard.edu",
+        "base_share": "research2",
+        "log_dir": "./logs",
+        "mtime_tolerance_seconds": 2,
+        "compare_checksum": false,
+        "checksum_algorithm": "md5",
+        "progress_interval_bytes": 104857600,
+        "chunk_size": 1048576,
+        "exclude_patterns": [
+            ".DS_Store",
+            "Thumbs.db",
+            "*.tmp",
+            "~*",
+            ".~lock.*",
+            "*.swp",
+            ".git",
+            "__pycache__",
+            "*.pyc"
+        ]
+    },
+    
+    "jobs": [
+        {
+            "name": "Upload Project Data",
+            "enabled": true,
+            "direction": "local_to_remote",
+            "source": "/home/user/project/data",
+            "destination": "Hidelab/ProjectA/data",
+            "delete_extra": false,
+            "_comment": "Upload local project data to RDrive"
+        },
+        {
+            "name": "Download Shared Results",
+            "enabled": true,
+            "direction": "remote_to_local",
+            "source": "Hidelab/SharedResults/2024",
+            "destination": "/home/user/local_results",
+            "delete_extra": false,
+            "_comment": "Download shared results from RDrive to local"
+        },
+        {
+            "name": "Backup Analysis Scripts",
+            "enabled": false,
+            "direction": "local_to_remote",
+            "source": "/home/user/scripts",
+            "destination": "Hidelab/Backups/scripts",
+            "delete_extra": false,
+            "exclude_patterns": ["*.log", "*.tmp", ".git"],
+            "_comment": "Backup scripts to RDrive (disabled by default)"
+        },
+        {
+            "name": "Sync Raw Data",
+            "enabled": false,
+            "direction": "remote_to_local",
+            "source": "Hidelab/RawData/Experiment1",
+            "destination": "/home/user/raw_data/exp1",
+            "delete_extra": false,
+            "_comment": "Download raw experimental data (disabled by default)"
+        }
+    ]
+}
