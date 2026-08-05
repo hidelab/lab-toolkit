@@ -25,7 +25,7 @@ Thumbs.db
 .Rproj.user/
 *.Rproj
 
-# Python / notebooks (if added later)
+# Python / notebooks
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
@@ -33,6 +33,19 @@ __pycache__/
 venv/
 .env
 .env.*
+!rdrive_scripts/config/example.env
+
+# Packaging / tests (rdrive_scripts)
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+
+# rdrive_scripts: local job overrides and runtime logs
+rdrive_scripts/my_*.json
+rdrive_scripts/my_*.csv
+rdrive_scripts/logs/*.log
 
 # Secrets / local overrides
 *.pem

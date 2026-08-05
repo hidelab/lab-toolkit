@@ -1,0 +1,32 @@
+{
+    "_comment": "Backup job for HideLab raw data repository",
+    "settings": {
+        "server": "resfile.bidmc.harvard.edu",
+        "base_share": "research2",
+        "log_dir": "./logs",
+        "mtime_tolerance_seconds": 2,
+        "compare_checksum": false,
+        "exclude_patterns": [
+            ".DS_Store",
+            "Thumbs.db",
+            "*.tmp",
+            "~*",
+            ".~lock.*",
+            "*.swp",
+            "__pycache__",
+            "*.pyc",
+            "*.rdrive_partial"
+        ]
+    },
+    "jobs": [
+        {
+            "name": "Backup Raw Data Repo",
+            "enabled": true,
+            "direction": "local_to_remote",
+            "source": "/data/work/HideLab/data_repo/raw",
+            "destination": "Hidelab/data_repo/raw",
+            "delete_extra": false,
+            "_comment": "Additive backup only; local deletions are not mirrored remotely"
+        }
+    ]
+}

@@ -1,0 +1,52 @@
+# =============================================================================
+# RDrive Scripts - Git Ignore File
+# =============================================================================
+
+# Log files
+logs/*.log
+*.log
+
+# Environment files with credentials
+.env
+*.env
+!config/example.env
+!config.example.env
+
+# User-specific configuration files
+my_*.json
+my_*.csv
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Packaging
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# pytest
+.pytest_cache/

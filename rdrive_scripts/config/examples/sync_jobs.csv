@@ -1,0 +1,5 @@
+name,enabled,direction,source,destination,delete_extra
+Upload Project Data,true,local_to_remote,/home/user/project/data,Hidelab/ProjectA/data,false
+Download Shared Results,true,remote_to_local,Hidelab/SharedResults/2024,/home/user/local_results,false
+Backup Analysis Scripts,false,local_to_remote,/home/user/scripts,Hidelab/Backups/scripts,false
+Sync Raw Data,false,remote_to_local,Hidelab/RawData/Experiment1,/home/user/raw_data/exp1,false
