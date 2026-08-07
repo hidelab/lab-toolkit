@@ -6,19 +6,23 @@ input:
   sample_id_column: "subjid"
   group_column: "cohort"
 
-output:
-  file: "output/RADCO_BUADRC_phenotype_heatmap.png"
-  width: 14
-  height: 6.5
-  dpi: 300
+outputs:
+  - file: "output/RADCO_BUADRC_phenotype_heatmap.png"
+    show_sample_ids: true
+    width: 14
+    height: 6.5
+    dpi: 300
+  - file: "output/RADCO_BUADRC_phenotype_heatmap_publication.png"
+    show_sample_ids: false
+    width: 14
+    height: 6.5
+    dpi: 300
 
 plot:
   # discrete | continuous | both
   legend_style: continuous
   # hatch | white
   missing_style: hatch
-  # Set false to hide subject IDs in a publication figure.
-  show_sample_ids: true
 
 # Side-by-side panels. Each panel filters rows by group_column == filter_value.
 # `trait_labels` optionally chooses and orders rows separately for each panel.
@@ -33,10 +37,14 @@ panels:
       - "Res status"
       - "Cogsup. status"
       - "HVLT"
+      - "MMSE"
       - "Braak"
       - "Thal"
       - "Sex"
       - "ApoE"
+      - "Amyloid angiopathy"
+      - "Atherosclerosis"
+      - "Arteriolosclerosis"
   - title: "BU"
     filter_value: "BUADRC"
     sort_by:
@@ -46,10 +54,15 @@ panels:
     trait_labels:
       - "AD status"
       - "CDR"
+      - "MMSE"
       - "Braak"
-      - "Thal"
+      - "Neuritic plaques"
+      - "Diffuse plaques"
       - "Sex"
       - "ApoE"
+      - "Amyloid angiopathy"
+      - "Atherosclerosis"
+      - "Arteriolosclerosis"
 
 # Display rows (top → bottom). `column` is the CSV column name.
 # `type`: categorical | continuous
@@ -72,6 +85,18 @@ traits:
     column: "HVLT_Delayed_Score"
     type: continuous
     limits: [0, 10]
+  - label: "MMSE"
+    column: "MMSE"
+    type: continuous
+    limits: [0, 30]
+  - label: "Neuritic plaques"
+    column: "Neuritic_plaques"
+    type: continuous
+    limits: [0, 3]
+  - label: "Diffuse plaques"
+    column: "Diffuse_plaques"
+    type: continuous
+    limits: [0, 3]
   - label: "Res status"
     column: "RADCO_Endophenotype"
     type: categorical
@@ -84,6 +109,15 @@ traits:
     limits: [0, 3]
   - label: "AD status"
     column: "AD_status"
+    type: categorical
+  - label: "Amyloid angiopathy"
+    column: "Amyloid_angiopathy"
+    type: categorical
+  - label: "Atherosclerosis"
+    column: "Atherosclerosis"
+    type: categorical
+  - label: "Arteriolosclerosis"
+    column: "Arteriolosclerosis"
     type: categorical
 
 # Optional derived columns (computed before plotting).
@@ -103,6 +137,7 @@ derived_columns:
     neuritic_plaques_min: 2
     braak_min: 3
     control_cdr: 0
+    default_label: "Other"
 
 # Optional generic edits applied after derived columns are created.
 # Uncomment and customize these examples as needed.
@@ -132,25 +167,44 @@ colors:
       Female: "#7B68EE"
       Male: "#E67E22"
     ApoE:
-      "e2/e3": "#A1D99B"
-      "e3/e3": "#41AB5D"
-      "e3/e4": "#238B45"
-      "e2/e4": "#006D2C"
-      "e4/e4": "#00441B"
+      "e2/e3": "#7FC97F"
+      "e3/e3": "#FCDE9C"
+      "e3/e4": "#FDB462"
+      "e2/e4": "#80B1D3"
+      "e4/e4": "#E41A1C"
     "Res status":
-      Resilient: "#9B59B6"
-      Resistant: "#E91E63"
+      Resilient: "#DC7489"
+      Resistant: "#54A349"
     "Cogsup. status":
-      Superager: "#66C2A5"
-      Average: "#8DA0CB"
+      Superager: "#A3C0A3"
+      Average: "#D4571A"
     "AD status":
-      AD: "#E41A1C"
-      Control: "#377EB8"
+      AD: "#7F73B3"
+      Control: "#E9C58C"
+      Other: "#D3D3D3"
+    "Amyloid angiopathy":
+      None: "#FFFFFF"
+      Mild: "#E0E0E0"
+      Moderate: "#BABABA"
+      Severe: "#878787"
+    "Atherosclerosis":
+      None: "#FFFFFF"
+      Mild: "#E0E0E0"
+      Moderate: "#BABABA"
+      Severe: "#878787"
+    "Arteriolosclerosis":
+      None: "#FFFFFF"
+      Mild: "#E0E0E0"
+      Moderate: "#BABABA"
+      Severe: "#878787"
   continuous:
-    Braak: ["#F0F0F0", "#969696", "#252525"]
+    Braak: ["#FDDBC7", "#D6604D", "#67001F"]
     Thal: ["#F7FBFF", "#6BAED6", "#08306B"]
-    HVLT: ["#FFF7BC", "#FEC44F", "#D95F0E"]
-    CDR: ["#F7F7F7", "#BDBDBD", "#636363"]
+    HVLT: ["#B0F2BC", "#57D0A3", "#257D98"]
+    MMSE: ["#c4e6c3", "#4da284", "#1d4f60"]
+    CDR: ["#E7D4E8", "#9970AB", "#40004B"]
+    "Neuritic plaques": ["#F7FBFF", "#6BAED6", "#08306B"]
+    "Diffuse plaques": ["#F7FBFF", "#6BAED6", "#08306B"]
   # Fallback for unknown categorical levels / hatch color
   unknown: "#9E9E9E"
   hatch: "#9E9E9E"

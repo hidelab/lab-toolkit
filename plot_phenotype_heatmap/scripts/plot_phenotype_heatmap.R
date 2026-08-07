@@ -11,7 +11,7 @@
 
 parse_cli <- function(args) {
   opts <- list(
-    config = "config/config.yml",
+    config = "config/config-RADCO-BU.yml",
     input = NULL,
     output = NULL,
     legend_style = NULL,
@@ -165,6 +165,12 @@ derive_ad_status <- function(meta, ad_cfg) {
 
   control_idx <- keep & !is.na(cdr) & cdr == (ad_cfg$control_cdr %||% 0)
   meta[[out_col]][control_idx] <- ad_cfg$non_ad_label %||% "non_AD"
+
+  default_label <- ad_cfg$default_label
+  if (!is.null(default_label)) {
+    remaining <- keep & is.na(meta[[out_col]])
+    meta[[out_col]][remaining] <- default_label
+  }
   meta
 }
 
@@ -455,6 +461,8 @@ build_continuous_legend <- function(plot_dfs, color_lists, numeric_specs) {
     if (!is.null(cats)) cats$trait else character(),
     if (!is.null(grad)) grad$trait else character()
   ))
+  if (!is.null(grad)) grad$trait <- factor(grad$trait, levels = traits)
+  if (!is.null(cats)) cats$trait <- factor(cats$trait, levels = traits)
 
   p <- ggplot2::ggplot() +
     ggplot2::scale_fill_identity() +
@@ -487,6 +495,7 @@ build_continuous_legend <- function(plot_dfs, color_lists, numeric_specs) {
       )
     }))
     if (!is.null(ends)) {
+      ends$trait <- factor(ends$trait, levels = traits)
       p <- p + ggplot2::geom_text(
         data = ends,
         ggplot2::aes(
@@ -587,6 +596,40 @@ sort_panel_meta <- function(meta, sort_by) {
   meta[ord, , drop = FALSE]
 }
 
+resolve_output_specs <- function(cfg, opts, root) {
+  if (!is.null(cfg$outputs) && length(cfg$outputs) > 0) {
+    specs <- lapply(cfg$outputs, function(o) {
+      show <- o$show_sample_ids
+      if (is.null(show)) show <- TRUE
+      list(
+        file = resolve_path(o$file, root),
+        show_sample_ids = show,
+        width = o$width %||% 14,
+        height = o$height %||% 6.5,
+        dpi = o$dpi %||% 300
+      )
+    })
+  } else {
+    show <- cfg$plot$show_sample_ids
+    if (is.null(show)) show <- TRUE
+    specs <- list(list(
+      file = resolve_path(cfg$output$file, root),
+      show_sample_ids = show,
+      width = cfg$output$width %||% 14,
+      height = cfg$output$height %||% 6.5,
+      dpi = cfg$output$dpi %||% 300
+    ))
+  }
+  if (!is.null(opts$output)) {
+    specs <- list(specs[[1]])
+    specs[[1]]$file <- resolve_path(opts$output, root)
+  }
+  if (!is.null(opts$width)) for (i in seq_along(specs)) specs[[i]]$width <- opts$width
+  if (!is.null(opts$height)) for (i in seq_along(specs)) specs[[i]]$height <- opts$height
+  if (!is.null(opts$dpi)) for (i in seq_along(specs)) specs[[i]]$dpi <- opts$dpi
+  specs
+}
+
 main <- function() {
   opts <- parse_cli(commandArgs(trailingOnly = TRUE))
   root <- resolve_tool_root()
@@ -594,14 +637,9 @@ main <- function() {
   cfg <- load_tool_config(config_path)
 
   input_path <- resolve_path(opts$input %||% cfg$input$phenotype_csv, root)
-  output_path <- resolve_path(opts$output %||% cfg$output$file, root)
+  output_specs <- resolve_output_specs(cfg, opts, root)
   legend_style <- opts$legend_style %||% cfg$plot$legend_style %||% "continuous"
   missing_style <- opts$missing_style %||% cfg$plot$missing_style %||% "hatch"
-  show_sample_ids <- cfg$plot$show_sample_ids
-  if (is.null(show_sample_ids)) show_sample_ids <- TRUE
-  width <- opts$width %||% cfg$output$width %||% 14
-  height <- opts$height %||% cfg$output$height %||% 6.5
-  dpi <- opts$dpi %||% cfg$output$dpi %||% 300
 
   if (!legend_style %in% c("discrete", "continuous", "both")) {
     stop("legend_style must be one of: discrete, continuous, both")
@@ -642,8 +680,7 @@ main <- function() {
     stop("No panels defined in config.")
   }
 
-  panels <- list()
-  plot_dfs <- list()
+  panel_data <- list()
   for (panel in panels_cfg) {
     has_filter <- !is.null(panel$filter_value)
     title <- panel$title %||% if (has_filter) panel$filter_value else "All samples"
@@ -669,41 +706,42 @@ main <- function() {
       numeric_specs,
       unknown = unknown
     )
-    plot_dfs[[length(plot_dfs) + 1]] <- df
-    panels[[length(panels) + 1]] <- plot_panel(
-      df,
-      title,
-      missing_style,
-      hatch_color,
-      show_sample_ids
-    )
+    panel_data[[length(panel_data) + 1]] <- list(df = df, title = title)
   }
-  if (length(panels) == 0) stop("No panels could be plotted.")
+  if (length(panel_data) == 0) stop("No panels could be plotted.")
 
-  styles <- if (legend_style == "both") c("discrete", "continuous") else legend_style
-  for (style in styles) {
-    style_output <- output_path
-    if (legend_style == "both") {
-      ext <- tools::file_ext(output_path)
-      stem <- if (nzchar(ext)) {
-        substr(output_path, 1, nchar(output_path) - nchar(ext) - 1)
-      } else {
-        output_path
+  plot_dfs <- lapply(panel_data, `[[`, "df")
+
+  for (spec in output_specs) {
+    panels <- lapply(panel_data, function(pd) {
+      plot_panel(pd$df, pd$title, missing_style, hatch_color, spec$show_sample_ids)
+    })
+
+    styles <- if (legend_style == "both") c("discrete", "continuous") else legend_style
+    for (style in styles) {
+      style_output <- spec$file
+      if (legend_style == "both") {
+        ext <- tools::file_ext(spec$file)
+        stem <- if (nzchar(ext)) {
+          substr(spec$file, 1, nchar(spec$file) - nchar(ext) - 1)
+        } else {
+          spec$file
+        }
+        style_output <- paste0(stem, "_", style, if (nzchar(ext)) paste0(".", ext) else "")
       }
-      style_output <- paste0(stem, "_", style, if (nzchar(ext)) paste0(".", ext) else "")
-    }
 
-    if (style == "continuous") {
-      legend <- build_continuous_legend(plot_dfs, color_lists, numeric_specs)
-      legend_position <- "bottom"
-    } else {
-      legend <- build_discrete_legend(plot_dfs, color_lists)
-      legend_position <- "right"
+      if (style == "continuous") {
+        legend <- build_continuous_legend(plot_dfs, color_lists, numeric_specs)
+        legend_position <- "bottom"
+      } else {
+        legend <- build_discrete_legend(plot_dfs, color_lists)
+        legend_position <- "right"
+      }
+      arrange_and_save(panels, legend, style_output, spec$width, spec$height, spec$dpi, legend_position)
+      message("Wrote phenotype heatmap: ", style_output)
     }
-    arrange_and_save(panels, legend, style_output, width, height, dpi, legend_position)
-    message("Wrote phenotype heatmap: ", style_output)
   }
-  invisible(output_path)
+  invisible(output_specs[[1]]$file)
 }
 
 main()
