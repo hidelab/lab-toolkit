@@ -1,5 +1,5 @@
 # Internal / non-public lab data (do not publish)
-plot_phenotype_heatmap/input/RADCOBUADRC_phenotype_processed.csv
+plot_phenotype_heatmap/input/RADCOBUADRC_phenotype*.csv
 plot_phenotype_heatmap/output/phenotype_heatmap.png
 plot_phenotype_heatmap/output/phenotype_heatmap_*.png
 plot_phenotype_heatmap/output/RADCO_*.png

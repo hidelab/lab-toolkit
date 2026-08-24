@@ -2,18 +2,85 @@
 # Edit this file to change input paths, traits, colors, and figure options.
 
 input:
-  phenotype_csv: "input/RADCOBUADRC_phenotype_processed.csv"
+  phenotype_csv: "input/RADCOBUADRC_phenotype_processed_noAges.csv"
   sample_id_column: "subjid"
   group_column: "cohort"
 
 outputs:
-  - file: "output/RADCO_BUADRC_phenotype_heatmap.png"
-    show_sample_ids: true
+  # 1. Main figure for publication: BU "Other" AD-status group dropped,
+  # rows regrouped by domain (cognition / tau / amyloid) and aligned across
+  # cohorts, no sample IDs.
+  # exclude_rows is scoped to the BU cohort; RADCO is unaffected since
+  # AD_status is only ever set for BUADRC samples.
+  - file: "output/RADCO_BUADRC_phenotype_heatmap_main_figure.png"
+    show_sample_ids: false
     width: 14
     height: 6.5
     dpi: 300
-  - file: "output/RADCO_BUADRC_phenotype_heatmap_publication.png"
+    exclude_rows:
+      - column: "AD_status"
+        values: ["Other"]
+        where:
+          column: "cohort"
+          values: ["BUADRC"]
+    # Full trait row override, in place of each panel's own `trait_labels`,
+    # for this output only. "" is the shared blank spacer row (see traits
+    # below): one before BU's CDR compensates for RADCO having 2 header
+    # rows (Res status, Cogsup. status) vs BU's 1 (AD status), so MMSE and
+    # Braak land on the same row in both panels; one after RADCO's Thal
+    # compensates for BU's amyloid block having 2 rows (Neuritic/Diffuse
+    # plaques) vs RADCO's 1 (Thal), so Sex and ApoE also line up.
+    panel_trait_labels:
+      RADCO:
+        - "Res status"
+        - "Cogsup. status"
+        - "HVLT"
+        - "MMSE"
+        - "Braak"
+        - "Thal"
+        - " "
+        - "Sex"
+        - "ApoE"
+      BU:
+        - "AD status"
+        - " "
+        - "CDR"
+        - "MMSE"
+        - "Braak"
+        - "Neuritic plaques"
+        - "Diffuse plaques"
+        - "Sex"
+        - "ApoE"
+    # Bracket + label sidebar to the left of each panel, grouping rows by
+    # domain. Row spans are computed from panel_trait_labels above, so this
+    # only needs to say which labels belong to each group.
+    panel_row_groups:
+      RADCO:
+        - label: "Cognition"
+          trait_labels: ["HVLT", "MMSE"]
+        - label: "Tau"
+          trait_labels: ["Braak"]
+        - label: "Amyloid"
+          trait_labels: ["Thal"]
+      BU:
+        - label: "Cognition"
+          trait_labels: ["CDR", "MMSE"]
+        - label: "Tau"
+          trait_labels: ["Braak"]
+        - label: "Amyloid"
+          trait_labels: ["Neuritic plaques", "Diffuse plaques"]
+
+  # 2. Supplementary figure for publication: every sample and trait row,
+  # no sample IDs.
+  - file: "output/RADCO_BUADRC_phenotype_heatmap_supplementary.png"
     show_sample_ids: false
+    width: 14
+    height: 6.5
+    dpi: 300
+
+  # 3. Internal use: every sample and trait row, sample IDs shown.
+  - file: "output/RADCO_BUADRC_phenotype_heatmap_internal.png"
+    show_sample_ids: true
     width: 14
     height: 6.5
     dpi: 300
@@ -50,6 +117,9 @@ panels:
     sort_by:
       - AD_status
       - CDR
+      # Within each AD status / CDR group, push samples missing multiple
+      # trait values to the end instead of scattering them near the front.
+      - missing_rank: [MMSE, Braak, Neuritic_plaques, Diffuse_plaques, Amyloid_angiopathy, Atherosclerosis, Arteriolosclerosis]
       - subjid
     trait_labels:
       - "AD status"
@@ -75,12 +145,10 @@ traits:
     type: categorical
   - label: "Braak"
     column: "Braak"
-    type: continuous
-    limits: [0, 6]
+    type: categorical
   - label: "Thal"
     column: "Thal"
-    type: continuous
-    limits: [0, 5]
+    type: categorical
   - label: "HVLT"
     column: "HVLT_Delayed_Score"
     type: continuous
@@ -91,12 +159,10 @@ traits:
     limits: [0, 30]
   - label: "Neuritic plaques"
     column: "Neuritic_plaques"
-    type: continuous
-    limits: [0, 3]
+    type: categorical
   - label: "Diffuse plaques"
     column: "Diffuse_plaques"
-    type: continuous
-    limits: [0, 3]
+    type: categorical
   - label: "Res status"
     column: "RADCO_Endophenotype"
     type: categorical
@@ -105,20 +171,28 @@ traits:
     type: categorical
   - label: "CDR"
     column: "CDR"
-    type: continuous
-    limits: [0, 3]
+    type: categorical
   - label: "AD status"
     column: "AD_status"
     type: categorical
   - label: "Amyloid angiopathy"
     column: "Amyloid_angiopathy"
     type: categorical
+    levels: ["None", "Mild", "Moderate", "Severe"]
   - label: "Atherosclerosis"
     column: "Atherosclerosis"
     type: categorical
+    levels: ["None", "Mild", "Moderate", "Severe"]
   - label: "Arteriolosclerosis"
     column: "Arteriolosclerosis"
     type: categorical
+    levels: ["None", "Mild", "Moderate", "Severe"]
+  # Blank alignment row, referenced as " " in an output's panel_trait_labels.
+  # (A single space, not empty -- empty-string names don't index reliably.
+  # `column` is a sentinel guaranteed not to match a real CSV column.)
+  - label: " "
+    column: ".__spacer__"
+    type: spacer
 
 # Optional derived columns (computed before plotting).
 # Currently supports ad_status for AD / Control labeling.
@@ -197,14 +271,39 @@ colors:
       Mild: "#E0E0E0"
       Moderate: "#BABABA"
       Severe: "#878787"
+    Braak:
+      1: "#FDDBC7"
+      2: "#D98B48"
+      3: "#BC5918"
+      4: "#BF4B21"
+      5: "#8C311C"
+      6: "#5F291C"
+    Thal:
+      0: "#BDC0B7"
+      1: "#BF964B"
+      2: "#BF6D24"
+      3: "#A65221"
+      4: "#260F0D"
+    CDR:
+      0: "#F9C93F" # Normal
+      0.5: "#E35933" # MCI
+      1: "#8A226A" # Mild dementia
+      2: "#57106E" # Moderate dementia
+      3: "#210C4A" # Severe dementia
+    "Neuritic plaques":
+      0: "#BDC0B7"
+      1: "#BF964B"
+      2: "#A65221"
+      3: "#260F0D"
+    "Diffuse plaques":
+      0: "#BDC0B7"
+      1: "#BF964B"
+      2: "#A65221"
+      3: "#260F0D"
   continuous:
-    Braak: ["#FDDBC7", "#D6604D", "#67001F"]
-    Thal: ["#F7FBFF", "#6BAED6", "#08306B"]
     HVLT: ["#B0F2BC", "#57D0A3", "#257D98"]
     MMSE: ["#c4e6c3", "#4da284", "#1d4f60"]
-    CDR: ["#E7D4E8", "#9970AB", "#40004B"]
-    "Neuritic plaques": ["#F7FBFF", "#6BAED6", "#08306B"]
-    "Diffuse plaques": ["#F7FBFF", "#6BAED6", "#08306B"]
+
   # Fallback for unknown categorical levels / hatch color
   unknown: "#9E9E9E"
   hatch: "#9E9E9E"
