@@ -120,12 +120,12 @@ Configure metadata path and sample ID column under `input.sample_metadata` and `
 output/
   data/
     counts_matrix_<exon|genebody>.csv   # merged counts (genes x samples)
-    counts_after_biotype_filter.csv
-    counts_filtered.csv
-    gene_filter_stats.csv
-    sample_metadata_derived.csv
-    comparison_summary.csv
-    gsea_summary.csv
+    counts_after_biotype_filter.csv       # counts after optional protein-coding / biotype filter (genes × samples)
+    counts_filtered.csv                   # counts after low-expression filterByExpr (used for QC, DE, GSEA)
+    gene_filter_stats.csv                 # before/after gene counts and filterByExpr settings
+    sample_metadata_derived.csv           # input metadata plus derived phenotype columns (AD status, etc.)
+    comparison_summary.csv                # per-comparison DE run status, sample sizes, and model details
+    gsea_summary.csv                      # per-comparison/collection GSEA status and pathway counts
     gene_mapping/                       # symbol → Ensembl mapping reports
       org.Hs.eg.db_mapping.csv
       biomaRt_mapping.csv
