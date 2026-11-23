@@ -8,6 +8,31 @@ plot_phenotype_heatmap/output/RADCO_*.png
 bulk_rna_pipeline/output/
 bulk_rna_pipeline/input/*.csv
 
+# Claude / local agent state
+.claude/
+
+# Nextflow (repo root and pipelines)
+.nextflow/
+.nextflow.log
+.nextflow.log.*
+work/
+bulk_mrna_processing/work/
+bulk_mirna_processing/work/
+bulk_mrna_processing/results/
+bulk_mrna_processing/*.html
+bulk_mrna_processing/timeline*
+bulk_mrna_processing/report*
+bulk_mrna_processing/dag*
+bulk_mirna_processing/results/
+
+# sc_to_h5ad: archived one-offs (local only)
+sc_to_h5ad/old/
+
+# bulk_mirna_processing: vendored clones (nested .git) + indexes — install locally
+bulk_mirna_processing/bin/Manatee/
+bulk_mirna_processing/bin/UMICollapse/
+
+
 # OS / editor
 .DS_Store
 Thumbs.db

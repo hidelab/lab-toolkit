@@ -78,10 +78,10 @@ bulk_rna_pipeline/
 | Mode | Config | Notes |
 |------|--------|-------|
 | Pre-built matrix | `counts_matrix` | Single CSV, genes × samples; fastest for laptop/network drive |
-| BulkRNASeq repo | `counts_dir` + `counts_type` | Loads `*_exon.counts` or `*_genebody.counts` recursively; writes merged matrix |
+| BulkRNASeq repo | `counts_dir` + `counts_tool` + `counts_type` + `counts_unit` | Loads `*_{tool}_{exon\|genebody}.{fragment\|reads}.counts` recursively; writes merged matrix |
 | Multi-cohort | `counts_matrices` | Named list; column-bind on shared Ensembl IDs |
 
-Priority: `counts_dir` → `counts_matrix` → `counts_matrices`.
+Priority: `counts_dir` → `counts_matrix` → `counts_matrices`. When using `counts_dir`, `counts_tool` and `counts_unit` are required (no defaults).
 
 ### Configured comparisons (priority order)
 
@@ -97,12 +97,14 @@ Priority: `counts_dir` → `counts_matrix` → `counts_matrices`.
 | Section | Purpose |
 |---------|---------|
 | `input.counts_matrix` / `counts_dir` / `counts_matrices` | Counts input (see table above) |
+| `input.counts_tool` | `featureCounts` or `htseq-count` (required for `counts_dir`) |
 | `input.counts_type` | `exon` or `genebody` when using `counts_dir` |
+| `input.counts_unit` | `fragment` or `reads` (required for `counts_dir`) |
 | `filtering` | Expression filter; optional protein-coding; **per-group** `filterByExpr` |
 | `phenotype_derivation` | AD/non-AD rules; AD vs Resilient CDR fallback |
 | `quality_control` | PCA covariates; batch-correction QC with `preserve_covariates` |
 | `comparisons` | DE contrasts, covariates, cohort filters |
-| `visualization` | Volcano, MA plots, gene boxplots, symbol mapping |
+| `visualization` | Volcano, MA plots, gene boxplots, selected-gene cross-comparison summary, symbol mapping |
 | `geneset_enrichment` | msigdbr collections (default Hallmark) or GMT fallback |
 
 ### DESeq2 design: collinearity handling (`05_differential_expression.R`)
@@ -149,7 +151,7 @@ Symbol → Ensembl reports for configured boxplot genes are written separately u
 
 | Output | Description |
 |--------|-------------|
-| `data/counts_matrix_<type>.csv` | Merged counts matrix (genes × samples) |
+| `data/counts_matrix_{tool}_{type}.{unit}.csv` | Merged counts matrix from `counts_dir` (genes × samples) |
 | `data/de/<comparison>/DE_<comparison>.csv` | DESeq2 results |
 | `data/de/<comparison>/DE_<comparison>_model.txt` | Design formula, covariates used/removed |
 | `data/comparison_summary.csv` | DE run status per comparison |
@@ -164,7 +166,13 @@ Symbol → Ensembl reports for configured boxplot genes are written separately u
 | `figures/de/<comparison>/ma_plot_labeled.png` | MA plot with significant gene labels |
 | `figures/de/<comparison>/ma_plot_top10.png` | MA plot with all genes; top genes by \|log2FC\| labeled |
 | `figures/de/<comparison>/gene_boxplots/` | VST boxplots for configured genes |
+| `data/gene_summary/selected_genes_de_long.csv` | Selected genes × comparisons: log2FC, pvalue, padj |
+| `data/gene_summary/selected_genes_de_wide.csv` | Wide form of the same stats |
+| `figures/de/selected_genes/selected_genes_log2fc_heatmap.png` | log2FC heatmap; stars or padj in cells |
 | `figures/qc/batch_correction/` | PCA before/after batch correction |
+| `logs/config_used.yml` | Exact config YAML copied at run start |
+| `logs/config_resolved.yml` | Config with resolved absolute paths |
+| `logs/sessionInfo.txt` | R session / package versions |
 
 ### Run
 
@@ -177,6 +185,10 @@ On a network-mounted drive, set `counts_matrix` to a pre-built CSV for faster st
 
 ### Required packages
 
-- CRAN: `yaml`, `ggplot2`, `pheatmap`, `dplyr`, `tibble`, `ggrepel`, `msigdbr`
-- Bioconductor: `DESeq2`, `edgeR`, `fgsea`, `org.Hs.eg.db`, `limma`, `sva`, `biomaRt`
-- Optional: `ComplexHeatmap`
+Checked at startup by `run_pipeline_preflight()` (config-gated):
+
+- CRAN: `yaml`, `ggplot2`, `pheatmap`, `dplyr`, `tibble`, `ggrepel`, `msigdbr`, `stringr` (GSEA)
+- Bioconductor: `DESeq2`, `edgeR`, `fgsea`, `org.Hs.eg.db`, `limma` / `sva` (batch QC methods), `biomaRt` (if mapping enabled)
+- Optional: `ComplexHeatmap` (variance-partition plot; falls back to `pheatmap`)
+
+Preflight also verifies metadata/counts paths, GTF (when set), and required `counts_tool` / `counts_type` / `counts_unit` for `counts_dir`.

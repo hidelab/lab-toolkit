@@ -1,0 +1,248 @@
+# Bulk RNA-Seq pipeline configuration
+
+project:
+  name: "RADCOBUADRC_analysis"
+  output_dir: "output/totalbody-reads-featureCounts-fitwithincomparison-NoDESeqIF"
+
+input:
+  # Option A: build matrix from per-sample count files (slow on network drives)
+  # Filename: *_{counts_tool}_{exon|genebody}.{fragment|reads}.counts
+  counts_dir: "/data/work/HideLab/data_repo/processed/BulkRNASeq"
+  # counts_dir: null
+  # Required when using counts_dir (no defaults):
+  counts_tool: featureCounts   # featureCounts | htseq-count
+  counts_type: genebody        # exon | genebody (alias: totalbody)
+  counts_unit: reads        # fragment | reads
+  # Option B: single pre-built matrix (genes x samples)
+  # counts_matrix: "output/totalbody/data/counts_matrix_totalbody.csv"
+  # Option C: multi-cohort CSVs (named list)
+  # counts_matrices:
+  #   RADCO: "input/totalRNA_RADCO_Brain.csv"
+  #   BUADRC: "input/totalRNA_BUADRC_Brain.csv"
+  counts_matrices: null
+  sample_metadata: "input/RADCOBUADRC_phenotype_processed.csv"
+  sample_id_column: "subjid"
+
+filtering:
+  protein_coding_only: false
+  # Required for gene_type column in DE CSVs (and for protein_coding_only)
+  # Same Ensembl 114 GTF used by featureCounts for these count files
+  gtf_file: "/data/resources/genomes/GRCh38/ENS.114/Annotation/Homo_sapiens.GRCh38.114.chr.gtf"
+  min_count: 10
+  min_prop: 0.5
+  # When true, filterByExpr requires genes to pass thresholds in at least one biological group
+  per_group: true
+  group_variable: cohort
+
+phenotype_derivation:
+  ad_status:
+    ad_label: "AD"
+    non_ad_label: "non_AD"
+    cdr_min: 2
+    neuritic_plaques_min: 2
+    braak_min: 3
+    control_cdr: 0
+  ad_vs_resilient:
+    resilient_label: "Resilient"
+  # When BU has no Resilient endophenotype, assign BU non-AD samples with CDR < 2 as Resilient
+    use_cdr_fallback_when_no_bu_resilient: true
+    bu_resilient_cdr_max: 2
+
+quality_control:
+  num_pcs: 10
+  covariates:
+    - cohort
+    - Sex
+    - age_death
+    - PMI
+    - RIN
+    - APOE
+    - RADCO_Cognition_Classification
+    - RADCO_Endophenotype
+    - AD_comparison
+    - AD_vs_Resilient_group
+    - Batch_bulkRNA_lib
+    - Arteriolosclerosis
+    - Atherosclerosis
+    - Amyloid_angiopathy
+  # Visualization-only batch correction on VST data (does not change DE counts)
+  batch_correction:
+    enabled: true
+    batch_variable: Batch_bulkRNA_lib
+    preserve_covariates:
+      - cohort
+      - AD_comparison
+    methods:
+      - limma
+      - combat
+    color_by:
+      - Batch_bulkRNA_lib
+      - cohort
+      - AD_comparison
+
+differential_expression:
+  fdr_cutoff: 0.1
+  independent_filtering: false
+  # true: drop unlabeled / non-contrast samples before DE
+  # false: keep them in the fit as other_group_label (default "other"); contrast still num vs den
+  drop_na_groups: true
+  other_group_label: "other"
+
+comparisons:
+  - name: "AD_vs_nonAD_BU_only"
+    priority: 1
+    enabled: true
+    description: "AD vs non-AD within BUADRC only (cleaner batch adjustment)"
+    testing_variable: "AD_comparison"
+    contrast:
+      numerator: "AD"
+      denominator: "non_AD"
+    covariates:
+      - Sex
+      - RIN
+      - age_death
+    cohort_filter: "BUADRC"
+
+  - name: "AD_vs_nonAD_cross_cohort"
+    priority: 2
+    enabled: true
+    description: "AD (BU only) vs non-AD (BU controls + all RADCO)"
+    testing_variable: "AD_comparison"
+    contrast:
+      numerator: "AD"
+      denominator: "non_AD"
+    covariates:
+      - cohort
+      - Batch_bulkRNA_lib
+      - Sex
+      - RIN
+      - age_death
+
+  - name: "Resilient_vs_Resistant"
+    priority: 3
+    enabled: true
+    description: "Resilient vs Resistant (RADCO only)"
+    testing_variable: "RADCO_Endophenotype"
+    contrast:
+      numerator: "Resilient"
+      denominator: "Resistant"
+    covariates:
+      - Batch_bulkRNA_lib
+      - Sex
+      - RIN
+      - PMI
+      - age_death
+    cohort_filter: "RADCO"
+
+  - name: "AD_vs_Resilient"
+    priority: 4
+    enabled: true
+    description: "AD (BU) vs Resilient (RADCO endophenotype + BU CDR<2 fallback)"
+    testing_variable: "AD_vs_Resilient_group"
+    contrast:
+      numerator: "AD"
+      denominator: "Resilient"
+    covariates:
+      - cohort
+      - Batch_bulkRNA_lib
+      - Sex
+      - RIN
+      - age_death
+
+  - name: "Superager_vs_Average"
+    priority: 5
+    enabled: true
+    description: "Superager vs Average (RADCO only)"
+    testing_variable: "RADCO_Cognition_Classification"
+    contrast:
+      numerator: "Superager"
+      denominator: "Average"
+    covariates:
+      - Batch_bulkRNA_lib
+      - Sex
+      - PMI
+      - RIN
+      - age_death
+    cohort_filter: "RADCO"
+
+  - name: "AD_vs_nonAD_BU_only_NO_RIN"
+    priority: 6
+    enabled: true
+    description: "AD vs non-AD within BUADRC only (no RIN covariate)"
+    testing_variable: "AD_comparison"
+    contrast:
+      numerator: "AD"
+      denominator: "non_AD"
+    covariates:
+      - Sex
+      - age_death
+    cohort_filter: "BUADRC"
+
+visualization:
+  volcano:
+    fdr_cutoff: 0.1
+    top_genes:
+      enabled: true
+      n: 10
+      fold_change_cutoff: 1.5
+  ma_plot: true
+  gene_boxplots:
+    enabled: true
+    genes:
+      - SST
+      - VGF
+      - NPTX2
+      - BDNF
+      - CRH
+      - SCG2
+      - PVALB
+      - NRGN
+      - SNAP25
+      - GABRA1
+      - VIM
+      - MT1X
+      - GFAP
+      - SERPINA3
+      - CD44
+      - CHI3L1
+      - AQP4
+      - C4B
+      - HSPB1
+      - CRYAB
+    mapping:
+      # Which mapping method to use for boxplot expression values
+      plot_source: org.Hs.eg.db
+      # Methods to run and report separately under output/data/gene_mapping/
+      # (symbol → Ensembl). Same biomaRt block is used for Ensembl → symbol
+      # columns written into each DE CSV.
+      report_methods:
+        - org.Hs.eg.db
+        - biomaRt
+      # Label written when Ensembl → symbol lookup fails in DE tables
+      unmapped_label: not_mapped
+      biomaRt:
+        ensembl_version: 114
+        dataset: hsapiens_gene_ensembl
+        symbol_attribute: hgnc_symbol
+        ensembl_attribute: ensembl_gene_id
+  # Cross-comparison log2FC/pvalue table + heatmap for gene_boxplots.genes
+  selected_genes_summary:
+    enabled: true
+
+geneset_enrichment:
+  enabled: true
+  # msigdbr: fetch gene sets from MSigDB via the msigdbr package (recommended)
+  # gmt: use a local GMT file (set gmt_file)
+  source: msigdbr
+  organism: "Homo sapiens"
+  # One or more preset collections to run per comparison:
+  # hallmark, c2_cp, c2_all, c5_bp, c5_mf, c5_cc, c6_oncogenic, c7_immunologic, all
+  collections:
+    - hallmark
+  # Optional GMT fallback (only used when source: gmt)
+  gmt_file: null
+  ranking_stat: log2FoldChange
+  min_size: 10
+  max_size: 500
+  padj_cutoff: 0.1
+  top_n_pathways: 20

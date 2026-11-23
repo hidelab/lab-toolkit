@@ -2,13 +2,17 @@
 
 project:
   name: "RADCOBUADRC_analysis"
-  output_dir: "output/totalbody"
+  output_dir: "output/exon-fragments-featureCounts-fitall-NoDESeqIF"
 
 input:
-  # Option A: build matrix from per-sample featureCounts files (slow on network drives)
-  counts_dir: "/Users/Shared/Remote/data/work/HideLab/data_repo/processed/BulkRNASeq"
+  # Option A: build matrix from per-sample count files (slow on network drives)
+  # Filename: *_{counts_tool}_{exon|genebody}.{fragment|reads}.counts
+  counts_dir: "/data/work/HideLab/data_repo/processed/BulkRNASeq"
   # counts_dir: null
-  counts_type: totalbody
+  # Required when using counts_dir (no defaults):
+  counts_tool: featureCounts   # featureCounts | htseq-count
+  counts_type: exon        # exon | genebody (alias: totalbody)
+  counts_unit: fragment        # fragment | reads
   # Option B: single pre-built matrix (genes x samples)
   # counts_matrix: "output/totalbody/data/counts_matrix_totalbody.csv"
   # Option C: multi-cohort CSVs (named list)
@@ -23,7 +27,7 @@ filtering:
   protein_coding_only: false
   # Required for gene_type column in DE CSVs (and for protein_coding_only)
   # Same Ensembl 114 GTF used by featureCounts for these count files
-  gtf_file: "/Users/Shared/Remote/data/resources/genomes/GRCh38/ENS.114/Annotation/Homo_sapiens.GRCh38.114.chr.gtf"
+  gtf_file: "/data/resources/genomes/GRCh38/ENS.114/Annotation/Homo_sapiens.GRCh38.114.chr.gtf"
   min_count: 10
   min_prop: 0.5
   # When true, filterByExpr requires genes to pass thresholds in at least one biological group
@@ -79,7 +83,10 @@ quality_control:
 differential_expression:
   fdr_cutoff: 0.1
   independent_filtering: false
-  drop_na_groups: true
+  # true: drop unlabeled / non-contrast samples before DE
+  # false: keep them in the fit as other_group_label (default "other"); contrast still num vs den
+  drop_na_groups: false
+  other_group_label: "other"
 
 comparisons:
   - name: "AD_vs_nonAD_BU_only"
@@ -182,8 +189,26 @@ visualization:
   gene_boxplots:
     enabled: true
     genes:
-      - APOE
-      - NANOG
+      - SST
+      - VGF
+      - NPTX2
+      - BDNF
+      - CRH
+      - SCG2
+      - PVALB
+      - NRGN
+      - SNAP25
+      - GABRA1
+      - VIM
+      - MT1X
+      - GFAP
+      - SERPINA3
+      - CD44
+      - CHI3L1
+      - AQP4
+      - C4B
+      - HSPB1
+      - CRYAB
     mapping:
       # Which mapping method to use for boxplot expression values
       plot_source: org.Hs.eg.db
@@ -200,6 +225,9 @@ visualization:
         dataset: hsapiens_gene_ensembl
         symbol_attribute: hgnc_symbol
         ensembl_attribute: ensembl_gene_id
+  # Cross-comparison log2FC/pvalue table + heatmap for gene_boxplots.genes
+  selected_genes_summary:
+    enabled: true
 
 geneset_enrichment:
   enabled: true

@@ -4,6 +4,8 @@ Config-driven end-to-end bulk RNA-Seq analysis in R, starting from gene expressi
 
 ## Quick start
 
+The pipeline runs a **preflight check** at startup (packages + input paths / `counts_dir` settings) and stops with a clear error if anything required is missing.
+
 1. Install dependencies (once):
 
 ```r
@@ -30,6 +32,36 @@ Or with a custom config:
 Rscript scripts/run_pipeline.R --config config/my_analysis.yml
 ```
 
+### Preset analysis configs (`config/config-*.yml`)
+
+Besides the editable default `config/config.yml`, the repo includes **24 preset YAMLs** that
+sweep count provenance × DESeq2 fit mode × independent filtering. Naming:
+
+```text
+config-<type>-<unit>-<tool>-<fit>-<IF>.yml
+```
+
+| Token | Values | Maps to |
+|-------|--------|---------|
+| `<type>` | `exon`, `totalbody` | `input.counts_type`: `exon` or `genebody` (`totalbody` in the filename is the gene-body / total-RNA feature set) |
+| `<unit>` | `fragments`, `reads` | `input.counts_unit`: `fragment` or `reads` |
+| `<tool>` | `featureCounts`, `htseq` | `input.counts_tool`: `featureCounts` or `htseq-count` |
+| `<fit>` | `fitall`, `fitwithincomparison` | `differential_expression.drop_na_groups`: `false` (keep non-contrast samples in the fit as `other`) vs `true` (drop them before DE) |
+| `<IF>` | `DESeqIF`, `NoDESeqIF` | `differential_expression.independent_filtering`: `true` vs `false` |
+
+Each preset sets `project.output_dir` to a matching folder under `output/` so runs do not overwrite each other.
+
+**Coverage (24 files):** exon×fragments for both tools; exon×reads and totalbody×reads for **featureCounts only**; totalbody×fragments for both tools — each with the 2×2 fit × IF grid. There are no `htseq`+`reads` presets.
+
+Example:
+
+```bash
+Rscript scripts/run_pipeline.R \
+  --config config/config-exon-fragments-featureCounts-fitall-DESeqIF.yml
+```
+
+List them with: `ls config/config-*.yml`.
+
 ### Running on a laptop (network drive)
 
 If the pipeline lives on a mounted network path (e.g. `/Users/Shared/Remote/data/work/HideLab/...`), prefer a **pre-built counts matrix** rather than loading dozens of per-sample `.counts` files:
@@ -37,10 +69,110 @@ If the pipeline lives on a mounted network path (e.g. `/Users/Shared/Remote/data
 ```yaml
 input:
   counts_dir: null
-  counts_matrix: "output/data/counts_matrix_exon.csv"
+  counts_matrix: "output/data/counts_matrix_featureCounts_genebody.fragment.csv"
 ```
 
 Building the matrix from raw counts once (~4–5 min over the network) and reusing the CSV makes day-to-day runs much faster.
+
+---
+
+## Reproducing alignment and quantification (STAR + featureCounts)
+
+This section documents how raw paired-end FASTQ files were aligned and quantified to produce the per-sample gene count matrices consumed by this analysis pipeline (`input.counts_dir` / Option B below).
+
+### Prerequisites / tool dependencies
+
+| Tool | Version / notes | Role |
+|------|-----------------|------|
+| **STAR** | v2.x with AVX2 (`STAR-avx2`) | Splice-aware alignment to GRCh38 |
+| **Subread / featureCounts** | Subread package | Gene-level quantification from BAM |
+| **Reference genome** | Ensembl **GRCh38 release 114** | STAR index + GTF annotation |
+| **zlib / zcat** | System `zcat` | Stream gzip-compressed FASTQs into STAR |
+
+**Reference paths used in this project:**
+
+| Resource | Name |
+|----------|------|
+| Ref genome  | `Homo_sapiens.GRCh38.dna.primary_assembly.fa` |
+| Gene annotation (GTF) | `Homo_sapiens.GRCh38.114.chr.gtf` |
+
+Also ensure trimmed paired-end FASTQs are available (R1/R2) before alignment.
+
+### 1. STAR alignment
+
+Align trimmed paired-end reads to the Ensembl GRCh38.114 primary STAR index. Example for one sample:
+
+```bash
+${STAR} \
+  --runThreadN 18 \
+  --genomeDir "${GENOME_DIR}" \
+  --readFilesIn \
+    "${SAMPLE_ID}_R1.fastq.gz" \
+    "${SAMPLE_ID}_R2.fastq.gz" \
+  --outFileNamePrefix "${BAM_DIR}/${SAMPLE_ID}_" \
+  --limitBAMsortRAM 10000000000 \
+  --outSJfilterDistToOtherSJmin 10 10 5 10 \
+  --winAnchorMultimapNmax 100 \
+  --outFilterMultimapNmax 20 \
+  --alignSJoverhangMin 8 \
+  --alignSJDBoverhangMin 1 \
+  --outFilterMismatchNmax 999 \
+  --outFilterMismatchNoverReadLmax 0.1 \
+  --alignIntronMin 20 \
+  --alignIntronMax 1000000 \
+  --alignMatesGapMax 1000000 \
+  --outSAMtype BAM Unsorted \
+  --outSJfilterCountUniqueMin 10 3 3 3 \
+  --readFilesCommand zcat
+```
+
+**Key STAR flags:**
+
+| Flag | Meaning |
+|------|---------|
+| `--runThreadN 18` | Parallel threads for alignment |
+| `--genomeDir` | Pre-built GRCh38.114 STAR index |
+| `--readFilesIn` | Paired R1 and R2 FASTQs |
+| `--outSAMtype BAM Unsorted` | Write an unsorted BAM (sufficient for featureCounts) |
+| `--readFilesCommand zcat` | Decompress `.fastq.gz` on the fly |
+| `--outFilterMismatchNoverReadLmax 0.1` | Allow up to 10% mismatches relative to read length |
+| `--alignIntronMax` / `--alignMatesGapMax` | Large intron/mate-gap limits appropriate for mammalian RNA-seq |
+
+Output BAM: `${BAM_DIR}/${SAMPLE_ID}_Aligned.out.bam`.
+
+### 2. featureCounts quantification
+
+Quantify gene-level counts from the STAR BAM against the Ensembl 114 GTF:
+
+```bash
+featureCounts \
+  -T 4 \
+  -p \
+  -B \
+  -s 2 \
+  -t exon \
+  -g gene_id \
+  -a "${GTF}" \
+  -o "${COUNT_DIR}/${SAMPLE_ID}_Aligned.out_exon.counts" \
+  "${BAM_DIR}/${SAMPLE_ID}_Aligned.out.bam"
+```
+
+**Key featureCounts flags (library design):**
+
+| Flag | Meaning |
+|------|---------|
+| `-p` | **Paired-end mode** — count fragments (read pairs), not individual reads |
+| `-B` | **Both ends mapped** — require both mates of a pair to be mapped for a fragment to be counted |
+| `-s 2` | **Reverse strandedness** — Illumina stranded protocol where read 1 maps to the opposite strand of the RNA (typical for TruSeq stranded libraries) |
+| `-t exon` | Use `exon` features from the GTF as the counting unit |
+| `-g gene_id` | Aggregate exons to Ensembl `gene_id` |
+| `-T 4` | Number of threads |
+
+Use the same GTF (Ensembl GRCh38.114) for quantification and for optional protein-coding / `gene_type` annotation in this R pipeline (`filtering.gtf_file`).
+
+After the counts are generated, run the R analysis pipeline from `bulk_rna_pipeline/` (`Rscript scripts/run_pipeline.R`).
+
+All count files are expected to be in the same directory.
 
 ---
 
@@ -83,15 +215,16 @@ AD status for BU is derived with the same rules as the pipeline (`CDR` / neuriti
 | Option | Config key | Description |
 |--------|------------|-------------|
 | **A — Pre-built matrix** | `counts_matrix` | Single CSV, **genes × samples** (recommended on laptop) |
-| **B — Per-sample files** | `counts_dir` | Recursively loads `*_exon.counts` or `*_genebody.counts` from the processed BulkRNASeq repo |
+| **B — Per-sample files** | `counts_dir` | Recursively loads `*_{tool}_{exon\|genebody}.{fragment\|reads}.counts` |
 | **C — Multi-cohort CSVs** | `counts_matrices` | Named list of cohort CSV paths, column-bound on shared gene IDs |
 
 **Option B details** (`01_load_data.R`):
 
 - Set `counts_dir` to the BulkRNASeq processed folder (e.g. `.../data_repo/processed/BulkRNASeq`)
-- Set `counts_type: exon` (default) or `genebody` (alias: `totalbody`)
+- Required (no defaults): `counts_tool` (`featureCounts` \| `htseq-count`), `counts_type` (`exon` \| `genebody`; alias `totalbody`), `counts_unit` (`fragment` \| `reads`)
+- Expected filename suffix: `_{tool}_{type}.{unit}.counts` (e.g. `_featureCounts_genebody.fragment.counts`)
 - Sample IDs are parsed from filenames (`BVAX131`, `RAD1014`, `A2004.28`, etc.)
-- Writes `output/data/counts_matrix_<type>.csv` at run time
+- Writes `output/data/counts_matrix_{tool}_{type}.{unit}.csv` at run time
 
 **Option C example:**
 
@@ -158,8 +291,17 @@ output/
       gene_boxplots/                    # per-gene VST expression boxplots
         APOE_boxplot.png
         all_genes_boxplot.png
+    de/selected_genes/
+      selected_genes_log2fc_heatmap.png # cross-comparison log2FC + padj labels
     gsea/<comparison>/<collection>/
+  data/gene_summary/
+    selected_genes_de_long.csv
+    selected_genes_de_wide.csv
   logs/
+    config_used.yml                     # exact config YAML copied at run start
+    config_resolved.yml                 # same settings with paths resolved
+    sessionInfo.txt
+    pipeline_YYYYMMDD_HHMMSS.log
 ```
 
 See `changes.md` for a detailed comparison with the original colleague analysis.
@@ -167,6 +309,12 @@ See `changes.md` for a detailed comparison with the original colleague analysis.
 ---
 
 ## Key config flags
+
+### Differential expression
+
+- `differential_expression.drop_na_groups` — `false` = **fitall** (non-contrast samples stay in the DESeq2 fit as `other_group_label`); `true` = **fitwithincomparison** (only numerator/denominator samples are fit)
+- `differential_expression.independent_filtering` — DESeq2 independent filtering (`DESeqIF` / `NoDESeqIF` in preset filenames)
+- `differential_expression.fdr_cutoff` — padj threshold used in summaries and default plot highlighting
 
 ### Filtering & QC
 
@@ -180,6 +328,7 @@ See `changes.md` for a detailed comparison with the original colleague analysis.
 - `visualization.volcano.top_genes` — top-gene labeling for volcano and MA plots: `enabled`, `n` (default 10), `fold_change_cutoff` (default 1.5); labels up to `n` genes with largest |log2FC| among genes already significant in the labeled plot (same padj threshold) that also pass the fold-change cutoff
 - `visualization.gene_boxplots` — list of genes (symbols or Ensembl IDs) for per-comparison VST boxplots
 - `visualization.gene_boxplots.mapping` — symbol ↔ Ensembl via `org.Hs.eg.db` and/or `biomaRt`; DE CSVs get separate `gene_symbol_org.Hs.eg.db` and `gene_symbol_biomaRt` columns (`unmapped_label`, default `not_mapped`); reports under `data/gene_mapping/`
+- `visualization.selected_genes_summary` — after all comparisons, write long/wide DE tables and a log2FC heatmap for `gene_boxplots.genes` (`*`/`**`/`***` when padj &lt; 0.05/0.01/0.001; otherwise print padj)
 
 ### Phenotype & DE
 

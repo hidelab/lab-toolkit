@@ -1,0 +1,9 @@
+dataset_id	modality_root	status	notes
+franjic2022_hip	snrna_seq	ready	10x MTX; cell_name + projid->individual
+mathys2024_hip	snrna_seq	ready	Seurat RDS; Synapse download; projid->individual
+disouky2026_hip	multiome_rna_atac	ready	multiome both; orig.ident->individual; subset-to-cell-meta
+tosoni2026_dg	snrna_seq	ready	adultgc + fetal RDS; sample->individual
+dumitru2025_hip	snrna_seq	ready	all-triplets; attach_dumitru stem->ID
+thompson2025_hip	snrna_seq	ready	all-triplets + master meta by Barcode
+zhou2022_hip	snrna_seq	partial	sample mode OK; full AHN needs Zhou_meta
+seaad2026_hip	snrna_seq	organize	publisher h5ad; no convert; meta TBD

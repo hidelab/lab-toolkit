@@ -346,4 +346,235 @@ plot_gene_boxplots <- function(de, cfg, output_dir, comparison, annotations = NU
   invisible(combined_df)
 }
 
+#' Format padj for heatmap cell labels: stars if significant, else numeric padj.
+format_padj_cell_label <- function(padj) {
+  if (length(padj) == 0) {
+    return(character())
+  }
+  vapply(padj, function(p) {
+    if (is.na(p)) {
+      return("")
+    }
+    if (p < 0.001) {
+      return("***")
+    }
+    if (p < 0.01) {
+      return("**")
+    }
+    if (p < 0.05) {
+      return("*")
+    }
+    format(signif(p, 2), scientific = FALSE, trim = TRUE)
+  }, character(1))
+}
+
+#' Build long-format selected-gene DE stats across comparisons.
+build_selected_genes_de_long <- function(
+  de_results_list,
+  gene_queries,
+  feature_map
+) {
+  comparison_names <- names(de_results_list)
+  rows <- list()
+
+  for (query in gene_queries) {
+    feature_id <- if (query %in% names(feature_map)) {
+      unname(feature_map[[query]])
+    } else {
+      NA_character_
+    }
+
+    for (comp_name in comparison_names) {
+      de_df <- de_results_list[[comp_name]]
+      log2fc <- NA_real_
+      pvalue <- NA_real_
+      padj <- NA_real_
+
+      if (!is.na(feature_id) && !is.null(de_df) && feature_id %in% rownames(de_df)) {
+        log2fc <- de_df[feature_id, "log2FoldChange"]
+        pvalue <- de_df[feature_id, "pvalue"]
+        padj <- de_df[feature_id, "padj"]
+      }
+
+      rows[[length(rows) + 1]] <- data.frame(
+        gene = query,
+        feature_id = feature_id,
+        comparison = comp_name,
+        log2FoldChange = log2fc,
+        pvalue = pvalue,
+        padj = padj,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+
+  dplyr::bind_rows(rows)
+}
+
+#' Pivot long selected-gene DE table to wide (per comparison stats).
+pivot_selected_genes_de_wide <- function(long_df) {
+  if (nrow(long_df) == 0) {
+    return(data.frame(gene = character(), feature_id = character(), stringsAsFactors = FALSE))
+  }
+
+  gene_order <- unique(long_df$gene)
+  feature_ids <- long_df$feature_id[match(gene_order, long_df$gene)]
+  wide <- data.frame(
+    gene = gene_order,
+    feature_id = feature_ids,
+    stringsAsFactors = FALSE
+  )
+
+  for (comp_name in unique(long_df$comparison)) {
+    sub <- long_df[long_df$comparison == comp_name, , drop = FALSE]
+    idx <- match(gene_order, sub$gene)
+    wide[[paste0(comp_name, "_log2FoldChange")]] <- sub$log2FoldChange[idx]
+    wide[[paste0(comp_name, "_pvalue")]] <- sub$pvalue[idx]
+    wide[[paste0(comp_name, "_padj")]] <- sub$padj[idx]
+  }
+
+  wide
+}
+
+#' Plot log2FC heatmap with padj star / numeric labels.
+plot_selected_genes_log2fc_heatmap <- function(long_df, output_file, output_dir = NULL) {
+  if (nrow(long_df) == 0) {
+    return(invisible(NULL))
+  }
+
+  genes <- unique(long_df$gene)
+  comps <- unique(long_df$comparison)
+  run_label <- if (!is.null(output_dir) && nzchar(as.character(output_dir))) {
+    basename(normalizePath(output_dir, mustWork = FALSE))
+  } else {
+    NULL
+  }
+
+  fc_mat <- matrix(
+    NA_real_,
+    nrow = length(genes),
+    ncol = length(comps),
+    dimnames = list(genes, comps)
+  )
+  label_mat <- matrix(
+    "",
+    nrow = length(genes),
+    ncol = length(comps),
+    dimnames = list(genes, comps)
+  )
+
+  for (i in seq_len(nrow(long_df))) {
+    g <- long_df$gene[[i]]
+    c <- long_df$comparison[[i]]
+    fc_mat[g, c] <- long_df$log2FoldChange[[i]]
+    label_mat[g, c] <- format_padj_cell_label(long_df$padj[[i]])
+  }
+
+  # Symmetric diverging scale around 0
+  max_abs <- max(abs(fc_mat), na.rm = TRUE)
+  if (!is.finite(max_abs) || max_abs == 0) {
+    max_abs <- 1
+  }
+  breaks <- seq(-max_abs, max_abs, length.out = 101)
+  colors <- grDevices::colorRampPalette(c("#2166AC", "#F7F7F7", "#B2182B"))(100)
+
+  dir.create(dirname(output_file), recursive = TRUE, showWarnings = FALSE)
+  height_in <- max(6, length(genes) * 0.35 + 2)
+  width_in <- max(7, length(comps) * 1.1 + 3)
+
+  grDevices::png(output_file, width = width_in, height = height_in, units = "in", res = 150)
+  pheatmap::pheatmap(
+    fc_mat,
+    color = colors,
+    breaks = breaks,
+    cluster_rows = FALSE,
+    cluster_cols = FALSE,
+    display_numbers = label_mat,
+    number_color = "black",
+    fontsize_number = 8,
+    border_color = "grey80",
+    na_col = "grey90",
+    main = paste0(
+      if (!is.null(run_label)) paste0(run_label, "\n") else "",
+      "Selected genes log2FC\n",
+      "* padj<0.05; ** padj<0.01; *** padj<0.001; else padj shown"
+    )
+  )
+  grDevices::dev.off()
+
+  invisible(output_file)
+}
+
+#' Cross-comparison summary table + heatmap for configured boxplot genes.
+summarize_selected_genes_across_comparisons <- function(
+  de_results_list,
+  cfg,
+  annotations = NULL,
+  output_dir
+) {
+  summary_cfg <- cfg$visualization$selected_genes_summary %||% list()
+  if (!isTRUE(summary_cfg$enabled)) {
+    return(invisible(NULL))
+  }
+  if (is.null(de_results_list) || length(de_results_list) == 0) {
+    warning("selected_genes_summary: no successful DE comparisons to summarize.")
+    return(invisible(NULL))
+  }
+
+  box_cfg <- cfg$visualization$gene_boxplots %||% list()
+  gene_queries <- box_cfg$genes
+  if (is.null(gene_queries) || length(gene_queries) == 0) {
+    warning("selected_genes_summary: visualization.gene_boxplots.genes is empty.")
+    return(invisible(NULL))
+  }
+
+  suppressPackageStartupMessages({
+    library(dplyr)
+  })
+
+  first_de <- de_results_list[[1]]
+  counts_rownames <- rownames(first_de)
+  mapping_cfg <- box_cfg$mapping %||% list()
+  plot_source <- mapping_cfg$plot_source %||% "org.Hs.eg.db"
+  feature_map <- resolve_gene_features(
+    gene_queries,
+    counts_rownames,
+    annotations,
+    method = plot_source,
+    mapping_cfg = mapping_cfg
+  )
+
+  unmapped <- setdiff(as.character(gene_queries), names(feature_map))
+  if (length(unmapped) > 0) {
+    warning(
+      "selected_genes_summary: could not map genes: ",
+      paste(unmapped, collapse = ", ")
+    )
+  }
+
+  long_df <- build_selected_genes_de_long(de_results_list, gene_queries, feature_map)
+  wide_df <- pivot_selected_genes_de_wide(long_df)
+
+  data_dir <- file.path(output_dir, "data", "gene_summary")
+  fig_dir <- file.path(output_dir, "figures", "de", "selected_genes")
+  dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(fig_dir, recursive = TRUE, showWarnings = FALSE)
+
+  long_file <- file.path(data_dir, "selected_genes_de_long.csv")
+  wide_file <- file.path(data_dir, "selected_genes_de_wide.csv")
+  utils::write.csv(long_df, long_file, row.names = FALSE)
+  utils::write.csv(wide_df, wide_file, row.names = FALSE)
+
+  heatmap_file <- file.path(fig_dir, "selected_genes_log2fc_heatmap.png")
+  plot_selected_genes_log2fc_heatmap(long_df, heatmap_file, output_dir = output_dir)
+
+  invisible(list(
+    long = long_df,
+    wide = wide_df,
+    long_file = long_file,
+    wide_file = wide_file,
+    heatmap_file = heatmap_file
+  ))
+}
+
 `%||%` <- function(x, y) if (is.null(x)) y else x

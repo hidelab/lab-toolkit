@@ -22,9 +22,9 @@ This document summarizes how the new pipeline differs from your colleague's orig
 |--------|----------|--------------|
 | Starting data | STAR gene TSV files + separate metadata merge scripts | **Counts matrices** (genes × samples) + combined metadata CSV |
 | Cohorts | Separate RDS/CSV files per cohort, merged in preprocessing | Three input modes: `counts_matrix`, `counts_dir`, or `counts_matrices` |
-| Raw pipeline integration | Manual STAR → counts conversion | **`counts_dir`**: auto-loads `*_exon.counts` / `*_genebody.counts` from processed BulkRNASeq repo |
-| Example inputs | `RADCO_genes_STAR.tsv`, `BUADRC_genes_STAR.tsv` | `output/data/counts_matrix_exon.csv` or legacy `input/totalRNA_*.csv` |
-| Count type | Not applicable | Configurable `counts_type: exon` or `genebody` (alias: `totalbody`) |
+| Raw pipeline integration | Manual STAR → counts conversion | **`counts_dir`**: loads `*_{tool}_{exon\|genebody}.{fragment\|reads}.counts` from processed BulkRNASeq repo |
+| Example inputs | `RADCO_genes_STAR.tsv`, `BUADRC_genes_STAR.tsv` | `output/data/counts_matrix_featureCounts_genebody.fragment.csv` or legacy `input/totalRNA_*.csv` |
+| Count type | Not applicable | `counts_tool` + `counts_type` + `counts_unit` required for `counts_dir` (no defaults) |
 | Gene scope | Protein-coding only (hard-coded in `gene_cleaning.R`) | **All transcripts by default**; optional `protein_coding_only: true` via GTF |
 | Self-contained | Data spread across parent project folders | Bundled `input/` metadata; counts from data repo or pre-built matrix |
 | Laptop / network drive | Not considered | **`counts_matrix`** recommended — avoids reading dozens of `.counts` files over network |
@@ -33,8 +33,8 @@ This document summarizes how the new pipeline differs from your colleague's orig
 
 | Mode | Config | Use case |
 |------|--------|----------|
-| Pre-built matrix | `counts_matrix: "output/data/counts_matrix_exon.csv"` | Day-to-day runs; laptop over network mount |
-| BulkRNASeq repo | `counts_dir: ".../processed/BulkRNASeq"` + `counts_type` | Build matrix from featureCounts output |
+| Pre-built matrix | `counts_matrix: "output/data/counts_matrix_featureCounts_genebody.fragment.csv"` | Day-to-day runs; laptop over network mount |
+| BulkRNASeq repo | `counts_dir` + `counts_tool` + `counts_type` + `counts_unit` | Build matrix from `*_{tool}_{type}.{unit}.counts` |
 | Multi-cohort CSV | Named `counts_matrices` map | Legacy RADCO + BUADRC separate files |
 
 ---
@@ -228,8 +228,17 @@ Key config files:
 ```yaml
 input:
   counts_dir: null
-  counts_matrix: "output/data/counts_matrix_exon.csv"
-  counts_type: exon
+  counts_matrix: "output/data/counts_matrix_featureCounts_genebody.fragment.csv"
   sample_metadata: "input/RADCOBUADRC_phenotype_processed.csv"
   sample_id_column: "subjid"
+```
+
+For `counts_dir` mode (build matrix from per-sample files):
+
+```yaml
+input:
+  counts_dir: ".../processed/BulkRNASeq"
+  counts_tool: featureCounts   # or htseq-count — required
+  counts_type: genebody        # exon | genebody
+  counts_unit: fragment        # fragment | reads — required
 ```

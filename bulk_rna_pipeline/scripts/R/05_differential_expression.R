@@ -28,17 +28,43 @@ run_differential_expression <- function(counts, metadata, cfg, annotations = NUL
     stop("Metadata is missing required columns: ", paste(missing_cols, collapse = ", "))
   }
 
-  metadata[[test_var]] <- as.factor(metadata[[test_var]])
+  # Character first so NA / out-of-contrast levels can be dropped or recoded cleanly.
+  group_vals <- as.character(metadata[[test_var]])
+  in_contrast <- !is.na(group_vals) & group_vals %in% c(num, den)
 
   if (isTRUE(de_cfg$drop_na_groups)) {
-    keep <- !is.na(metadata[[test_var]])
-    keep <- keep & metadata[[test_var]] %in% c(num, den)
-    if (any(!keep)) {
-      dropped <- rownames(metadata)[!keep]
+    if (any(!in_contrast)) {
+      dropped <- rownames(metadata)[!in_contrast]
       warning("Excluding samples outside contrast or with NA groups: ", paste(dropped, collapse = ", "))
-      metadata <- metadata[keep, , drop = FALSE]
+      metadata <- metadata[in_contrast, , drop = FALSE]
       counts <- counts[, rownames(metadata), drop = FALSE]
+      group_vals <- group_vals[in_contrast]
     }
+    metadata[[test_var]] <- factor(group_vals, levels = c(den, num))
+  } else {
+    # Keep unlabeled / other-level samples in the fit as an explicit factor level
+    # so they inform size factors and dispersions; contrast still uses num vs den.
+    other_label <- de_cfg$other_group_label %||% "other"
+    if (other_label %in% c(num, den)) {
+      stop(
+        "differential_expression.other_group_label ('", other_label,
+        "') must differ from the contrast numerator and denominator."
+      )
+    }
+    if (any(!in_contrast)) {
+      recoded <- rownames(metadata)[!in_contrast]
+      warning(
+        "Recoding samples outside contrast or with NA groups to '", other_label,
+        "' for design fit (excluded from contrast): ",
+        paste(recoded, collapse = ", ")
+      )
+      group_vals[!in_contrast] <- other_label
+    }
+    level_order <- c(den, num)
+    if (other_label %in% group_vals) {
+      level_order <- c(level_order, other_label)
+    }
+    metadata[[test_var]] <- factor(group_vals, levels = level_order)
   }
 
   metadata <- droplevels_on_factors(metadata)

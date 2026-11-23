@@ -48,38 +48,21 @@ main <- function() {
   output_dir <- cfg$project$output_dir
   ensure_output_dirs(output_dir)
 
+  # Snapshot settings for this run (exact source YAML + resolved paths used in-memory).
+  config_used_file <- file.path(output_dir, "logs", "config_used.yml")
+  file.copy(config_path, config_used_file, overwrite = TRUE)
+  config_resolved_file <- file.path(output_dir, "logs", "config_resolved.yml")
+  yaml::write_yaml(cfg, config_resolved_file)
+
   log_file <- file.path(output_dir, "logs", paste0("pipeline_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".log"))
 
   log_msg("Starting bulk RNA-Seq pipeline", log_file = log_file)
   log_msg("Project:", cfg$project$name, log_file = log_file)
   log_msg("Config:", config_path, log_file = log_file)
+  log_msg("Saved config snapshot:", config_used_file, log_file = log_file)
+  log_msg("Saved resolved config:", config_resolved_file, log_file = log_file)
 
-  required_pkgs <- c(
-    "yaml", "DESeq2", "edgeR", "ggplot2", "pheatmap", "dplyr", "tibble", "ggrepel", "org.Hs.eg.db"
-  )
-  if (isTRUE(cfg$geneset_enrichment$enabled)) {
-    required_pkgs <- c(required_pkgs, "fgsea", "org.Hs.eg.db", "msigdbr")
-  }
-  box_cfg <- cfg$visualization$gene_boxplots %||% list()
-  if (isTRUE(box_cfg$enabled) && !is.null(box_cfg$genes) && length(box_cfg$genes) > 0) {
-    mapping_methods <- (box_cfg$mapping %||% list())$report_methods %||% c("org.Hs.eg.db", "biomaRt")
-    if ("org.Hs.eg.db" %in% mapping_methods || (box_cfg$mapping$plot_source %||% "org.Hs.eg.db") == "org.Hs.eg.db") {
-      required_pkgs <- c(required_pkgs, "org.Hs.eg.db")
-    }
-    if ("biomaRt" %in% mapping_methods || (box_cfg$mapping$plot_source %||% "") == "biomaRt") {
-      required_pkgs <- c(required_pkgs, "biomaRt")
-    }
-  }
-  required_pkgs <- unique(required_pkgs)
-  missing_pkgs <- required_pkgs[!vapply(required_pkgs, requireNamespace, logical(1), quietly = TRUE)]
-  if (length(missing_pkgs) > 0) {
-    stop(
-      "Missing required R packages: ", paste(missing_pkgs, collapse = ", "),
-      "\nInstall with: install.packages(c('yaml','ggplot2','pheatmap','dplyr','tibble')); ",
-      "if (!requireNamespace('BiocManager', quietly=TRUE)) install.packages('BiocManager'); ",
-      "BiocManager::install(c('DESeq2','edgeR','fgsea','org.Hs.eg.db')); install.packages('msigdbr')"
-    )
-  }
+  run_pipeline_preflight(cfg, log_file = log_file)
 
   gsea_summary <- data.frame(
     comparison = character(),
@@ -108,12 +91,20 @@ main <- function() {
   counts <- input$counts
   metadata <- input$metadata
 
-  counts_type <- cfg$input$counts_type %||% "exon"
-  counts_matrix_file <- file.path(
-    output_dir,
-    "data",
-    paste0("counts_matrix_", normalize_counts_type(counts_type), ".csv")
-  )
+  if (!is.null(cfg$input$counts_dir)) {
+    counts_matrix_stem <- paste0(
+      "counts_matrix_",
+      input$counts_tool %||% normalize_counts_tool(cfg$input$counts_tool),
+      "_",
+      input$counts_type %||% normalize_counts_type(cfg$input$counts_type),
+      ".",
+      input$counts_unit %||% normalize_counts_unit(cfg$input$counts_unit)
+    )
+  } else {
+    counts_type <- cfg$input$counts_type %||% "exon"
+    counts_matrix_stem <- paste0("counts_matrix_", normalize_counts_type(counts_type))
+  }
+  counts_matrix_file <- file.path(output_dir, "data", paste0(counts_matrix_stem, ".csv"))
   utils::write.csv(counts, counts_matrix_file)
   log_msg(
     "Wrote counts matrix (genes x samples):", counts_matrix_file,
@@ -123,7 +114,9 @@ main <- function() {
   if (!is.null(cfg$input$counts_dir)) {
     log_msg(
       "Counts source:", cfg$input$counts_dir,
-      "| type:", normalize_counts_type(cfg$input$counts_type),
+      "| tool:", input$counts_tool %||% normalize_counts_tool(cfg$input$counts_tool),
+      "| type:", input$counts_type %||% normalize_counts_type(cfg$input$counts_type),
+      "| unit:", input$counts_unit %||% normalize_counts_unit(cfg$input$counts_unit),
       if (!is.null(input$n_count_files)) {
         paste("| files:", input$n_count_files)
       } else {
@@ -177,6 +170,7 @@ main <- function() {
     log_file = log_file
   )
 
+  box_cfg <- cfg$visualization$gene_boxplots %||% list()
   if (isTRUE(box_cfg$enabled) && !is.null(box_cfg$genes) && length(box_cfg$genes) > 0) {
     mapping_cfg <- box_cfg$mapping %||% list()
     report_methods <- mapping_cfg$report_methods %||% c("org.Hs.eg.db", "biomaRt")
@@ -235,6 +229,8 @@ main <- function() {
     covariates_used = NA_character_,
     covariates_removed = NA_character_
   )
+
+  de_results_by_comparison <- list()
 
   for (comparison in comparisons) {
     comp_name <- comparison$name
@@ -332,6 +328,8 @@ main <- function() {
       }
     )
 
+    de_results_by_comparison[[comp_name]] <- de$results
+
     if (isTRUE(cfg$geneset_enrichment$enabled) && !is.null(gsea_pathway_sets)) {
       for (collection_name in names(gsea_pathway_sets)) {
         log_msg("Running GSEA for", comp_name, "-", collection_name, log_file = log_file)
@@ -411,6 +409,36 @@ main <- function() {
 
   if (nrow(gsea_summary) > 0) {
     utils::write.csv(gsea_summary, file.path(output_dir, "data", "gsea_summary.csv"), row.names = FALSE)
+  }
+
+  if (isTRUE((cfg$visualization$selected_genes_summary %||% list())$enabled)) {
+    log_msg(
+      "Summarizing selected genes across", length(de_results_by_comparison), "comparisons...",
+      log_file = log_file
+    )
+    tryCatch(
+      {
+        summary_out <- summarize_selected_genes_across_comparisons(
+          de_results_by_comparison,
+          cfg,
+          annotations,
+          output_dir
+        )
+        if (!is.null(summary_out)) {
+          log_msg(
+            "Selected-gene summary written:",
+            summary_out$long_file, "|", summary_out$heatmap_file,
+            log_file = log_file
+          )
+        }
+      },
+      error = function(e) {
+        log_msg(
+          "Selected-gene summary failed:", conditionMessage(e),
+          log_file = log_file
+        )
+      }
+    )
   }
 
   session_file <- file.path(output_dir, "logs", "sessionInfo.txt")

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# UMICollapse wrapper for CentOS 7: system Java is 1.8; use portable Temurin 11.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+JAVA="${JAVA11:-${HOME}/tools/java11/bin/java}"
+JAR="${ROOT}/UMICollapse/umicollapse.jar"
+if [[ ! -x "${JAVA}" ]]; then
+  echo "ERROR: Java 11 not found at ${JAVA}. Set JAVA11 or install Temurin under \$HOME/tools/java11" >&2
+  exit 1
+fi
+if [[ ! -f "${JAR}" ]]; then
+  echo "ERROR: umicollapse.jar not found at ${JAR}" >&2
+  exit 1
+fi
+exec "${JAVA}" -server -Xmx24g -Xss20M -jar "${JAR}" "$@"

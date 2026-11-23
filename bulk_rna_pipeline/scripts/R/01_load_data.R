@@ -1,4 +1,4 @@
-#' Normalize counts_type config value to a featureCounts filename suffix.
+#' Normalize counts_type config value to a filename feature suffix.
 normalize_counts_type <- function(counts_type) {
   counts_type <- tolower(counts_type %||% "exon")
   if (counts_type %in% c("totalbody", "gene_body", "genebody")) {
@@ -13,16 +13,69 @@ normalize_counts_type <- function(counts_type) {
   )
 }
 
-#' Parse sample ID from a featureCounts output filename.
+#' Normalize counts_tool config value (required for counts_dir; no default).
+normalize_counts_tool <- function(counts_tool) {
+  if (is.null(counts_tool) || !nzchar(as.character(counts_tool))) {
+    stop(
+      "input.counts_tool is required when using counts_dir. ",
+      "Use 'featureCounts' or 'htseq-count'."
+    )
+  }
+  tool <- tolower(as.character(counts_tool))
+  if (tool %in% c("featurecounts", "feature_counts", "feature-counts")) {
+    return("featureCounts")
+  }
+  if (tool %in% c("htseq-count", "htseq_count", "htseqcount", "htseq")) {
+    return("htseq-count")
+  }
+  stop(
+    "Unsupported counts_tool: ", counts_tool,
+    ". Use 'featureCounts' or 'htseq-count'."
+  )
+}
+
+#' Normalize counts_unit config value (required for counts_dir; no default).
+normalize_counts_unit <- function(counts_unit) {
+  if (is.null(counts_unit) || !nzchar(as.character(counts_unit))) {
+    stop(
+      "input.counts_unit is required when using counts_dir. ",
+      "Use 'fragment' or 'reads'."
+    )
+  }
+  unit <- tolower(as.character(counts_unit))
+  if (unit %in% c("fragment", "fragments", "pair", "pairs", "readpair", "readpairs")) {
+    return("fragment")
+  }
+  if (unit %in% c("read", "reads")) {
+    return("reads")
+  }
+  stop(
+    "Unsupported counts_unit: ", counts_unit,
+    ". Use 'fragment' or 'reads'."
+  )
+}
+
+#' Build the filename suffix used for counts_dir discovery and matrix naming.
+counts_dir_suffix <- function(tool, type, unit) {
+  paste0("_", tool, "_", type, ".", unit, ".counts")
+}
+
+#' Parse sample ID from a per-sample counts filename.
 #'
 #' Supported naming patterns include:
-#' - LIB065746_TRA00303395_BVAX294_S18_trimmed_Aligned.out_exon.counts
-#' - BVAX131_Aligned.sortedByCoord.out_exon.counts
-#' - TRA00307722_RAD1001_S1.Aligned.out_exon.counts
-#' - LIB065746_TRA00303397_A2004-28_S20_trimmed_Aligned.out_exon.counts
+#' - LIB065746_TRA00303395_BVAX294_S18_trimmed_Aligned.out_featureCounts_exon.fragment.counts
+#' - BVAX131_Aligned.sortedByCoord.out_htseq-count_genebody.reads.counts
+#' - TRA00307722_RAD1001_S1.Aligned.out_featureCounts_exon.fragment.counts
+#' - LIB065746_TRA00303397_A2004-28_S20_trimmed_Aligned.out_featureCounts_exon.fragment.counts
 sample_id_from_counts_filename <- function(path) {
   stem <- sub("\\.counts$", "", basename(path))
-  stem <- sub("_(exon|genebody|totalbody)$", "", stem, ignore.case = TRUE)
+  stem <- sub("\\.(fragment|reads)$", "", stem, ignore.case = TRUE)
+  stem <- sub(
+    "_(featureCounts|htseq-count|htseq_count)_(exon|genebody|totalbody)$",
+    "",
+    stem,
+    ignore.case = TRUE
+  )
   stem <- sub("(_trimmed)?_Aligned(\\.sortedByCoord)?\\.out$", "", stem, ignore.case = TRUE)
   stem <- sub("\\.Aligned\\.out$", "", stem, ignore.case = TRUE)
 
@@ -89,15 +142,62 @@ read_featurecounts_file <- function(path) {
   counts
 }
 
-#' Discover and load per-sample featureCounts files into a genes x samples matrix.
+#' Read one htseq-count .counts file (gene_id, count; no header).
+read_htseq_counts_file <- function(path) {
+  if (!file.exists(path)) {
+    stop("Counts file not found: ", path)
+  }
+
+  tbl <- utils::read.delim(
+    path,
+    header = FALSE,
+    sep = "\t",
+    stringsAsFactors = FALSE,
+    col.names = c("gene_id", "count"),
+    quote = "",
+    comment.char = ""
+  )
+  if (ncol(tbl) < 2) {
+    stop("HTSeq counts file must have at least two columns: ", path)
+  }
+
+  # Drop HTSeq special summary rows (__no_feature, __ambiguous, etc.).
+  keep <- !startsWith(as.character(tbl$gene_id), "__")
+  tbl <- tbl[keep, , drop = FALSE]
+  if (nrow(tbl) == 0) {
+    stop("No gene rows found in HTSeq counts file: ", path)
+  }
+
+  counts <- as.integer(tbl$count)
+  names(counts) <- as.character(tbl$gene_id)
+  counts
+}
+
+#' Read a per-sample counts file using the configured quantification tool.
+read_counts_file <- function(path, counts_tool) {
+  if (identical(counts_tool, "featureCounts")) {
+    return(read_featurecounts_file(path))
+  }
+  if (identical(counts_tool, "htseq-count")) {
+    return(read_htseq_counts_file(path))
+  }
+  stop("Unsupported counts_tool for reading: ", counts_tool)
+}
+
+#' Discover and load per-sample count files into a genes x samples matrix.
 load_counts_from_dir <- function(cfg) {
   counts_dir <- cfg$input$counts_dir
   if (!dir.exists(counts_dir)) {
     stop("Counts directory not found: ", counts_dir)
   }
 
+  counts_tool <- normalize_counts_tool(cfg$input$counts_tool)
   counts_type <- normalize_counts_type(cfg$input$counts_type)
-  pattern <- paste0("_", counts_type, "\\.counts$")
+  counts_unit <- normalize_counts_unit(cfg$input$counts_unit)
+  suffix <- counts_dir_suffix(counts_tool, counts_type, counts_unit)
+  # Escape dots so the suffix is matched literally (e.g. .fragment.counts).
+  pattern <- paste0(gsub(".", "\\.", suffix, fixed = TRUE), "$")
+
   count_files <- list.files(
     counts_dir,
     pattern = pattern,
@@ -109,7 +209,7 @@ load_counts_from_dir <- function(cfg) {
 
   if (length(count_files) == 0) {
     stop(
-      "No *_", counts_type, ".counts files found under: ", counts_dir
+      "No *", suffix, " files found under: ", counts_dir
     )
   }
 
@@ -126,14 +226,17 @@ load_counts_from_dir <- function(cfg) {
     )
   }
 
-  message("Loading ", length(count_files), " ", counts_type, " counts files from ", counts_dir)
+  message(
+    "Loading ", length(count_files), " ", counts_tool, " / ", counts_type, " / ",
+    counts_unit, " counts files from ", counts_dir
+  )
   sample_counts <- vector("list", length(count_files))
   names(sample_counts) <- sample_ids
   for (i in seq_along(count_files)) {
     if (i == 1 || i %% 5 == 0 || i == length(count_files)) {
       message("  [", i, "/", length(count_files), "] ", basename(count_files[[i]]))
     }
-    sample_counts[[i]] <- read_featurecounts_file(count_files[[i]])
+    sample_counts[[i]] <- read_counts_file(count_files[[i]], counts_tool)
   }
 
   common_genes <- names(sample_counts[[1]])
@@ -167,7 +270,9 @@ load_counts_from_dir <- function(cfg) {
     cohorts = NULL,
     n_genes = nrow(counts),
     n_samples_by_cohort = NULL,
+    counts_tool = counts_tool,
     counts_type = counts_type,
+    counts_unit = counts_unit,
     n_count_files = length(count_files)
   )
 }
@@ -200,7 +305,9 @@ load_counts_data <- function(cfg) {
       cohorts = NULL,
       n_genes = nrow(counts),
       n_samples_by_cohort = NULL,
+      counts_tool = NULL,
       counts_type = NULL,
+      counts_unit = NULL,
       n_count_files = NULL
     )
   } else if (!is.null(cfg$input$counts_matrices)) {
@@ -248,7 +355,9 @@ load_counts_data <- function(cfg) {
       cohorts = cohort_names,
       n_genes = length(common_genes),
       n_samples_by_cohort = vapply(cohort_counts, ncol, integer(1)),
+      counts_tool = NULL,
       counts_type = NULL,
+      counts_unit = NULL,
       n_count_files = NULL
     )
 
@@ -303,7 +412,9 @@ load_input_data <- function(cfg) {
     metadata = metadata,
     cohorts = counts_info$cohorts,
     n_samples_by_cohort = counts_info$n_samples_by_cohort,
+    counts_tool = counts_info$counts_tool,
     counts_type = counts_info$counts_type,
+    counts_unit = counts_info$counts_unit,
     n_count_files = counts_info$n_count_files
   )
 }
