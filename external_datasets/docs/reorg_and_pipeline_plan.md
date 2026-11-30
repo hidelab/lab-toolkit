@@ -1,7 +1,9 @@
-# sc_to_h5ad reorg, per-dataset wrappers, and provenance — plan
+# external_datasets reorg, per-dataset wrappers, and provenance — plan
 
-Status: **plan only** (do not run pipelines until wrappers exist and paths are confirmed).  
-Sources: intake doc (`external_single_cell_dataset_intake_and_h5ad_conversion_documentation.md`), Unix history (~lines 650–1001), current `sc_to_h5ad/` + `data_repo/external/` trees.
+> **Rename (2026-11):** `sc_to_h5ad/` → `external_datasets/`. Shared paths in `lib/paths.sh`; vault sidecars via `lib/write_sidecars.py` + `intake/`.
+
+Status: wrappers + sidecar backfill landed; continue vault layout migration as needed.  
+Sources: intake doc (`external_single_cell_dataset_intake_and_h5ad_conversion_documentation.md`), Unix history (~lines 650–1001), current toolkit + `data_repo/external/` trees.
 
 ---
 
@@ -29,7 +31,7 @@ Add a short `…/_h5ad_test/README_ARCHIVE.md` when reorg starts: “frozen pilo
 
 1. One **wrapper per dataset**: download (optional) → stage → convert → attach meta → check → **provenance**.
 2. Per-project data layout: `download/`, `custom/`, `staging/` (derived), plus deliverable `h5ad/` + provenance.
-3. Reorganize `sc_to_h5ad/` (`lib/`, `pipelines/`, `old/`, `docs/`); update README.
+3. Reorganize toolkit (`lib/`, `pipelines/`, `intake/`, `old/`, `docs/`); update README.
 4. Encode **final** join keys from history (not failed experiments).
 
 ---
@@ -39,7 +41,7 @@ Add a short `…/_h5ad_test/README_ARCHIVE.md` when reorg starts: “frozen pilo
 | Role | Path |
 |------|------|
 | Data repo root | `$DATA_REPO=/data/work/HideLab/data_repo` |
-| Toolkit | `$SC=/data/work/HideLab/user_space/sgupta/lab-toolkit/sc_to_h5ad` |
+| Toolkit | `$EXT_DS=/data/work/HideLab/user_space/sgupta/lab-toolkit/external_datasets` (alias `$SC`) |
 | **Frozen tests** | `$DATA_REPO/external/_h5ad_test/` (read-only by convention) |
 | **New deliverables** | `$DATA_REPO/external/h5ad/<dataset_id>/` |
 | Project raw roots | `$DATA_REPO/external/snrna_seq/<id>/` or `…/multiome_rna_atac/<id>/` |

@@ -10,7 +10,7 @@ when you are ready (manual step; not run by the agent).
 
 **Frozen pilot outputs.** Do not overwrite.
 
-Canonical deliverables are written by `sc_to_h5ad/pipelines/run_*.sh` to:
+Canonical deliverables are written by `external_datasets/pipelines/run_*.sh` to:
 
 `/data/work/HideLab/data_repo/external/h5ad/<dataset>/`
 

@@ -1,6 +1,6 @@
 # External Single-Cell & Multiome Dataset Intake and `.h5ad` Processing Documentation
 
-> **Note (2026-11 reorg):** Prefer `pipelines/run_<dataset>.sh` under `sc_to_h5ad/`. New deliverables go to `external/h5ad/<dataset>/` (not `_h5ad_test`). Core tools live in `lib/`. See `reorg_and_pipeline_plan.md` and the top-level `README.md`. This runbook keeps the historical command log.
+> **Note (2026-11 reorg / rename):** Package is now `external_datasets/` (formerly `sc_to_h5ad/`). Prefer `pipelines/run_<dataset>.sh`. New deliverables go to `external/h5ad/<dataset>/` (not `_h5ad_test`). Sidecar backfill: `intake/backfill_sidecars.sh`. See `reorg_and_pipeline_plan.md` and the package `README.md`. This runbook keeps the historical command log (paths may still say `sc_to_h5ad`).
 
 
 This document records the complete Unix workflow used to download external single-nucleus RNA-seq (snRNA-seq) and Multiome datasets, verify checksums, convert raw/processed matrices into standardized `.h5ad` files, attach cell- and donor-level metadata, and validate the resulting AnnData objects.

@@ -25,7 +25,9 @@ bulk_mrna_processing/report*
 bulk_mrna_processing/dag*
 bulk_mirna_processing/results/
 
-# sc_to_h5ad: archived one-offs (local only)
+# external_datasets: archived one-offs (local only)
+external_datasets/old/
+# legacy path if a local checkout still has the old name
 sc_to_h5ad/old/
 
 # bulk_mirna_processing: vendored clones (nested .git) + indexes — install locally

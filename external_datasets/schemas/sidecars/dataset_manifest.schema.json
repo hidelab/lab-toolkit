@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dataset_manifest.schema.json",
+  "title": "Per-dataset vault sidecar manifest",
+  "description": "Top-level dataset_manifest.json written next to download|files/ and custom/ under external/<assay>/<dataset_id>/.",
+  "type": "object",
+  "properties": {
+    "dataset_id": { "type": "string" },
+    "origin": { "type": "string", "const": "external" },
+    "source_repository": { "type": "string" },
+    "accession": { "type": "string" },
+    "accessions": { "type": "string" },
+    "pmid_or_doi": { "type": "string" },
+    "assay": { "type": "string" },
+    "organism": { "type": "string" },
+    "genome_build": { "type": ["string", "null"] },
+    "access_tier": { "type": "string", "enum": ["open", "dua_controlled"] },
+    "dua_reference": { "type": ["string", "null"] },
+    "sample_count": { "type": "integer", "minimum": 0 },
+    "downloaded_by": { "type": "string" },
+    "download_date": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["complete", "samplesheet_incomplete", "partial", "unknown"]
+    },
+    "vault_path": { "type": "string" },
+    "verbatim_subdir": { "type": "string" },
+    "short_name": { "type": "string" },
+    "counts_format": { "type": ["string", "null"] },
+    "backfill": { "type": "boolean" },
+    "generated_at": { "type": "string" }
+  },
+  "required": [
+    "dataset_id",
+    "origin",
+    "source_repository",
+    "accession",
+    "pmid_or_doi",
+    "assay",
+    "organism",
+    "genome_build",
+    "access_tier",
+    "sample_count",
+    "downloaded_by",
+    "download_date",
+    "status"
+  ],
+  "additionalProperties": true
+}

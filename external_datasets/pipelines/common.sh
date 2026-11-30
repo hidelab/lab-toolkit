@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Shared helpers for sc_to_h5ad/pipelines/run_*.sh
+# Shared helpers for external_datasets/pipelines/run_*.sh
 # shellcheck disable=SC2034
 
 set -euo pipefail
 
 _PIPELINES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SC_ROOT="$(cd "$_PIPELINES_DIR/.." && pwd)"
-LIB="$SC_ROOT/lib"
+PKG_ROOT="$(cd "$_PIPELINES_DIR/.." && pwd)"
+# Prefer SC_ROOT alias for older docs
+SC_ROOT="$PKG_ROOT"
+LIB="$PKG_ROOT/lib"
 
-DATA_REPO="${DATA_REPO:-/data/work/HideLab/data_repo}"
-EXT="${EXT:-$DATA_REPO/external}"
-OUT_H5AD_ROOT="${OUT_H5AD_ROOT:-$EXT/h5ad}"
-ARCHIVE_H5AD="${ARCHIVE_H5AD:-$EXT/_h5ad_test}"
+# shellcheck source=../lib/paths.sh
+source "$LIB/paths.sh"
 
 PYTHON="${PYTHON:-python}"
 PROV_PY="$LIB/provenance.py"
@@ -70,49 +70,6 @@ parse_pipeline_args() {
 # Usage in run_*.sh:
 #   parse_pipeline_args "$@"
 #   case $? in 2) print_pipeline_help …; exit 0;; 1) print_pipeline_help …; exit 1;; esac
-
-require_not_archive_out() {
-  local out="$1"
-  local resolved
-  resolved="$(cd "$(dirname "$out")" 2>/dev/null && pwd)/$(basename "$out")" || resolved="$out"
-  if [[ "$resolved" == "$ARCHIVE_H5AD"* || "$out" == *"/_h5ad_test"* || "$out" == */_h5ad_test ]]; then
-    if [[ "${ALLOW_ARCHIVE_WRITE:-0}" != "1" ]]; then
-      echo "ERROR: refusing to write into frozen archive $ARCHIVE_H5AD" >&2
-      echo "Set OUT under $OUT_H5AD_ROOT or ALLOW_ARCHIVE_WRITE=1" >&2
-      return 1
-    fi
-  fi
-}
-
-dataset_paths() {
-  # sets: DATASET_ID, MODALITY_ROOT, PROJECT_ROOT, OUT_DIR, DOWNLOAD_DIR, CUSTOM_DIR, STAGING_DIR
-  DATASET_ID="$1"
-  MODALITY_ROOT="${2:-snrna_seq}"
-  PROJECT_ROOT="$EXT/$MODALITY_ROOT/$DATASET_ID"
-  OUT_DIR="${OUT_DIR_OVERRIDE:-$OUT_H5AD_ROOT/$DATASET_ID}"
-  DOWNLOAD_DIR="$PROJECT_ROOT/download"
-  CUSTOM_DIR="$PROJECT_ROOT/custom"
-  STAGING_DIR="$PROJECT_ROOT/staging"
-}
-
-ensure_out_dir() {
-  require_not_archive_out "$OUT_DIR"
-  mkdir -p "$OUT_DIR/provenance"
-}
-
-# Fallback layout helpers: prefer new subdirs, else project root (pre-migration)
-resolve_path() {
-  # resolve_path preferred fallback1 fallback2 ...
-  local p
-  for p in "$@"; do
-    if [[ -e "$p" ]]; then
-      echo "$p"
-      return 0
-    fi
-  done
-  echo "$1"
-  return 1
-}
 
 prov_init() {
   PROV_FILE="$("$PYTHON" "$PROV_PY" init --dataset "$DATASET_ID" --out-dir "$OUT_DIR")"
@@ -206,5 +163,7 @@ Env:
 
 Default (no stage flags): --stage --convert --attach-meta --check
 Outputs go to: \$OUT_H5AD_ROOT/<dataset>/  (never _h5ad_test unless ALLOW_ARCHIVE_WRITE=1)
+
+Package root: $PKG_ROOT
 EOF
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env Rscript
 # Convert a Seurat or SingleCellExperiment RDS object to a raw-count .h5ad.
-# Adapted from AHN_project/scripts/00_convert_rds.R for lab-toolkit/sc_to_h5ad.
+# Adapted from AHN_project/scripts/00_convert_rds.R for lab-toolkit/external_datasets.
 #
 # Usage:
 #   Rscript convert_rds.R input.rds DatasetID output.h5ad [assay=RNA] [--overwrite]

@@ -59,7 +59,7 @@ from pathlib import Path
 from typing import Iterator, List, Optional, Sequence, Set, Tuple
 
 FORMATS = ("10x_3p", "splitseq", "splitseq-zhou", "multiome", "rds")
-HERE = Path(__file__).resolve().parent  # sc_to_h5ad/lib
+HERE = Path(__file__).resolve().parent  # external_datasets/lib
 SC_ROOT = HERE.parent
 # AHN reference tree may live under old/ after reorg, or at SC_ROOT if restored
 _AHN_CANDIDATES = (
@@ -910,7 +910,7 @@ def run_ahn_zhou(extra_args: Sequence[str], zhou_script: Optional[Path] = None) 
     if not script.is_file():
         raise FileNotFoundError(
             f"AHN Zhou script not found: {script}. "
-            "Clone AHN_project under sc_to_h5ad/ or pass --ahn-zhou-script."
+            "Clone AHN_project under external_datasets/ or pass --ahn-zhou-script."
         )
     cmd = [sys.executable, str(script), *extra_args]
     log(f"[splitseq-zhou/ahn] running: {' '.join(cmd)}")
@@ -1000,7 +1000,7 @@ def annotate(adata, sample: Optional[str], source_format: str, input_path: Path)
     adata.uns["conversion"] = {
         "source_format": source_format,
         "source_path": str(input_path.resolve()),
-        "tool": "lab-toolkit/sc_to_h5ad",
+        "tool": "lab-toolkit/external_datasets",
     }
     if sample:
         adata.obs["sample"] = sample
